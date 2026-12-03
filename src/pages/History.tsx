@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Package, MapPin, Calendar, Eye, Navigation, Truck, FileDown, Edit, Copy, Loader2, RefreshCw, Camera } from "lucide-react";
+import { ArrowLeft, Package, MapPin, Calendar, Eye, Navigation, Truck, FileDown, FileText, Edit, Copy, Loader2, RefreshCw, Camera } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,6 +15,7 @@ import PageSeo from "@/components/PageSeo";
 import BalanceDueCard, { type BookingBalance } from "@/components/booking/BalanceDueCard";
 import ParcelPhotoUpload from "@/components/booking/ParcelPhotoUpload";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { openInvoice } from "@/lib/invoice";
 import { isProcessingOrder, resolveDisplayStatus, PROCESSING_LABEL, PROCESSING_MESSAGE } from "@/lib/order-status";
 
 
@@ -549,6 +550,35 @@ const History = () => {
                     );
                   })()}
 
+                  {(() => {
+                    const bm = bookingsMap[order.orderId];
+                    const st = String(bm?.status || order.orderStatus || '').toUpperCase();
+                    const paid = (order.payment?.finalAmount || 0) > 0;
+                    if (!paid || ['FAILED', 'PAYMENT_ABANDONED', 'PENDING_PAYMENT'].includes(st)) return null;
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="bg-white/10 border-white/30 text-white hover:bg-white/20"
+                        onClick={() => {
+                          const ok = openInvoice({
+                            orderId: bm?.id || order.orderId,
+                            orderDate: order.orderDate,
+                            carrierName: order.carrierName,
+                            awb: order.shipments?.[0]?.awbNumber || bm?.awb || undefined,
+                            pickup: order.addresses?.find(a => a.type === 'PICKUP'),
+                            delivery: order.addresses?.find(a => a.type === 'DELIVERY'),
+                            total: order.payment?.finalAmount || 0,
+                            weightKg: order.shipments?.[0]?.physicalWeight,
+                          });
+                          if (!ok) toast({ title: 'Popup blocked', description: 'Allow popups to download the invoice.', variant: 'destructive' });
+                        }}
+                      >
+                        <FileText className="h-4 w-4 mr-1" />
+                        Invoice
+                      </Button>
+                    );
+                  })()}
                   <Button
                     variant="outline"
                     size="sm"

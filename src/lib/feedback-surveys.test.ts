@@ -1,3 +1,4 @@
+// @ts-ignore -- bun:test types are not installed; run with `bun test`
 import { describe, expect, it } from "bun:test";
 import { getSurveyTemplate, isQuestionAnswered, surveyTemplates } from "./feedback-surveys";
 

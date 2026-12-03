@@ -558,7 +558,7 @@ const FeedbackSurvey = () => {
                             ) + 1;
                           const selectedOther =
                             (Array.isArray(answers[question.id]) &&
-                              answers[question.id].includes("Other")) ||
+                              (answers[question.id] as string[]).includes("Other")) ||
                             answers[question.id] === "Other";
                           return (
                             <div
