@@ -24,6 +24,7 @@ export type Database = {
           role: Database["public"]["Enums"]["admin_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -44,347 +45,31 @@ export type Database = {
         }
         Relationships: []
       }
-      feedback_campaigns: {
-        Row: {
-          audience_summary: Json
-          channels: string[]
-          completed_at: string | null
-          created_at: string
-          created_by: string
-          failed_count: number
-          id: string
-          name: string
-          requested_count: number
-          sent_count: number
-          skipped_count: number
-          status: string
-          survey_id: string
-        }
-        Insert: {
-          audience_summary?: Json
-          channels: string[]
-          completed_at?: string | null
-          created_at?: string
-          created_by: string
-          failed_count?: number
-          id?: string
-          name: string
-          requested_count: number
-          sent_count?: number
-          skipped_count?: number
-          status?: string
-          survey_id: string
-        }
-        Update: {
-          audience_summary?: Json
-          channels?: string[]
-          completed_at?: string | null
-          created_at?: string
-          created_by?: string
-          failed_count?: number
-          id?: string
-          name?: string
-          requested_count?: number
-          sent_count?: number
-          skipped_count?: number
-          status?: string
-          survey_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "feedback_campaigns_survey_id_fkey"
-            columns: ["survey_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_surveys"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      feedback_deliveries: {
-        Row: {
-          booking_id: string
-          campaign_id: string | null
-          channel: string
-          created_at: string
-          created_by: string
-          error: string | null
-          id: string
-          invitation_id: string
-          provider_log_id: string | null
-          recipient_masked: string
-          sent_at: string | null
-          status: string
-          survey_id: string
-          user_id: string
-        }
-        Insert: {
-          booking_id: string
-          campaign_id?: string | null
-          channel: string
-          created_at?: string
-          created_by: string
-          error?: string | null
-          id?: string
-          invitation_id: string
-          provider_log_id?: string | null
-          recipient_masked: string
-          sent_at?: string | null
-          status?: string
-          survey_id: string
-          user_id: string
-        }
-        Update: {
-          booking_id?: string
-          campaign_id?: string | null
-          channel?: string
-          created_at?: string
-          created_by?: string
-          error?: string | null
-          id?: string
-          invitation_id?: string
-          provider_log_id?: string | null
-          recipient_masked?: string
-          sent_at?: string | null
-          status?: string
-          survey_id?: string
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "feedback_deliveries_campaign_id_fkey"
-            columns: ["campaign_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_campaigns"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_deliveries_invitation_id_fkey"
-            columns: ["invitation_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_invitations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_deliveries_survey_id_fkey"
-            columns: ["survey_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_surveys"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_deliveries_booking_id_fkey"
-            columns: ["booking_id"]
-            isOneToOne: false
-            referencedRelation: "bookings"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      feedback_invitations: {
-        Row: {
-          booking_id: string
-          created_at: string
-          created_by: string
-          expires_at: string
-          id: string
-          revoked_at: string | null
-          survey_id: string
-          token_hash: string
-          used_at: string | null
-          user_id: string
-        }
-        Insert: {
-          booking_id: string
-          created_at?: string
-          created_by: string
-          expires_at: string
-          id?: string
-          revoked_at?: string | null
-          survey_id: string
-          token_hash: string
-          used_at?: string | null
-          user_id: string
-        }
-        Update: {
-          booking_id?: string
-          created_at?: string
-          created_by?: string
-          expires_at?: string
-          id?: string
-          revoked_at?: string | null
-          survey_id?: string
-          token_hash?: string
-          used_at?: string | null
-          user_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "feedback_invitations_booking_id_fkey"
-            columns: ["booking_id"]
-            isOneToOne: false
-            referencedRelation: "bookings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_invitations_survey_id_fkey"
-            columns: ["survey_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_surveys"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      feedback_responses: {
-        Row: {
-          answers: Json
-          booking_id: string | null
-          client_elapsed_ms: number
-          id: number
-          invitation_id: string | null
-          nps_score: number | null
-          overall_rating: number | null
-          source: string
-          submission_fingerprint: string
-          submitted_at: string
-          survey_id: string
-        }
-        Insert: {
-          answers: Json
-          booking_id?: string | null
-          client_elapsed_ms: number
-          id?: never
-          invitation_id?: string | null
-          nps_score?: number | null
-          overall_rating?: number | null
-          source?: string
-          submission_fingerprint: string
-          submitted_at?: string
-          survey_id: string
-        }
-        Update: {
-          answers?: Json
-          booking_id?: string | null
-          client_elapsed_ms?: number
-          id?: never
-          invitation_id?: string | null
-          nps_score?: number | null
-          overall_rating?: number | null
-          source?: string
-          submission_fingerprint?: string
-          submitted_at?: string
-          survey_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "feedback_responses_booking_id_fkey"
-            columns: ["booking_id"]
-            isOneToOne: false
-            referencedRelation: "bookings"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_responses_invitation_id_fkey"
-            columns: ["invitation_id"]
-            isOneToOne: true
-            referencedRelation: "feedback_invitations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "feedback_responses_survey_id_fkey"
-            columns: ["survey_id"]
-            isOneToOne: false
-            referencedRelation: "feedback_surveys"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      feedback_surveys: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          description: string
-          estimated_minutes: number
-          form_type: string
-          id: string
-          question_count: number
-          questions: Json
-          public_enabled: boolean
-          slug: string
-          dlt_template_id: string | null
-          email_subject: string
-          email_template: string
-          sms_template: string
-          status: string
-          title: string
-          updated_at: string
-          version: number
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          description?: string
-          estimated_minutes: number
-          form_type: string
-          id?: string
-          question_count: number
-          questions: Json
-          public_enabled?: boolean
-          slug: string
-          dlt_template_id?: string | null
-          email_subject?: string
-          email_template?: string
-          sms_template: string
-          status?: string
-          title: string
-          updated_at?: string
-          version?: number
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          description?: string
-          estimated_minutes?: number
-          form_type?: string
-          id?: string
-          question_count?: number
-          questions?: Json
-          public_enabled?: boolean
-          slug?: string
-          dlt_template_id?: string | null
-          email_subject?: string
-          email_template?: string
-          sms_template?: string
-          status?: string
-          title?: string
-          updated_at?: string
-          version?: number
-        }
-        Relationships: []
-      }
       b2b_booking_pricing_snapshots: {
         Row: {
           booking_id: string
-          box_allocations: Json
+          box_allocations: NonNullable<Json>
           business_account_id: string
           created_at: string
           quote_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           booking_id: string
-          box_allocations: Json
+          box_allocations: NonNullable<Json>
           business_account_id: string
           created_at?: string
           quote_id: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
         }
         Update: {
           booking_id?: string
-          box_allocations?: Json
+          box_allocations?: NonNullable<Json>
           business_account_id?: string
           created_at?: string
           quote_id?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -428,6 +113,7 @@ export type Database = {
           updated_at: string
           volumetric_divisor: number
         }
+        ComputedFields: never
         Insert: {
           billing_increment_g: number
           created_at?: string
@@ -477,10 +163,11 @@ export type Database = {
           id: string
           kind: string
           name: string
-          slabs: Json
+          slabs: NonNullable<Json>
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           booking_fee_paise: number
@@ -493,7 +180,7 @@ export type Database = {
           id?: string
           kind?: string
           name: string
-          slabs: Json
+          slabs: NonNullable<Json>
           status?: string
           updated_at?: string
         }
@@ -509,7 +196,7 @@ export type Database = {
           id?: string
           kind?: string
           name?: string
-          slabs?: Json
+          slabs?: NonNullable<Json>
           status?: string
           updated_at?: string
         }
@@ -535,6 +222,7 @@ export type Database = {
           updated_at: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           completed_shipments: number
@@ -585,6 +273,7 @@ export type Database = {
           resource_id: string
           resource_type: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_user_id?: string | null
@@ -616,6 +305,7 @@ export type Database = {
           updated_at: string
           upper_weight_g: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           fee_per_500g_paise: number
@@ -655,6 +345,7 @@ export type Database = {
           updated_at: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           booking_fee_paise?: number | null
           created_at?: string
@@ -703,6 +394,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_by?: string | null
           created_at?: string
@@ -739,12 +431,13 @@ export type Database = {
           environment: string
           expires_at: string
           id: string
-          request: Json
+          request: NonNullable<Json>
           request_fingerprint: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           updated_at: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           booking_id?: string | null
           business_account_id: string
@@ -752,9 +445,9 @@ export type Database = {
           environment: string
           expires_at: string
           id?: string
-          request: Json
+          request: NonNullable<Json>
           request_fingerprint: string
-          snapshot: Json
+          snapshot: NonNullable<Json>
           updated_at?: string
           version_id: string
         }
@@ -765,9 +458,9 @@ export type Database = {
           environment?: string
           expires_at?: string
           id?: string
-          request?: Json
+          request?: NonNullable<Json>
           request_fingerprint?: string
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           updated_at?: string
           version_id?: string
         }
@@ -807,6 +500,7 @@ export type Database = {
           tier: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           created_at?: string
@@ -865,6 +559,7 @@ export type Database = {
           waive_reason: string | null
           waived_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_due?: number
           book_after_payment?: boolean
@@ -945,6 +640,7 @@ export type Database = {
           weight_kg: number
           width_cm: number | null
         }
+        ComputedFields: never
         Insert: {
           booking_id: string
           box_index: number
@@ -1005,6 +701,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           booking_id?: string | null
           completed?: boolean
@@ -1068,7 +765,7 @@ export type Database = {
           package_weight: string
           packaging_amount: number | null
           packaging_required: boolean | null
-          parcel_photos: Json
+          parcel_photos: NonNullable<Json>
           parcel_photos_uploaded_at: string | null
           partner_error_raw: string | null
           partner_id: string | null
@@ -1108,6 +805,7 @@ export type Database = {
           volumetric_weight_g: number | null
           width: string | null
         }
+        ComputedFields: never
         Insert: {
           account_type?: string
           admin_email_sent_at?: string | null
@@ -1146,7 +844,7 @@ export type Database = {
           package_weight: string
           packaging_amount?: number | null
           packaging_required?: boolean | null
-          parcel_photos?: Json
+          parcel_photos?: NonNullable<Json>
           parcel_photos_uploaded_at?: string | null
           partner_error_raw?: string | null
           partner_id?: string | null
@@ -1224,7 +922,7 @@ export type Database = {
           package_weight?: string
           packaging_amount?: number | null
           packaging_required?: boolean | null
-          parcel_photos?: Json
+          parcel_photos?: NonNullable<Json>
           parcel_photos_uploaded_at?: string | null
           partner_error_raw?: string | null
           partner_id?: string | null
@@ -1295,7 +993,7 @@ export type Database = {
           deleted_by_email: string | null
           deletion_note: string | null
           deletion_reason: string | null
-          documents: Json
+          documents: NonNullable<Json>
           email: string
           gst_number: string | null
           id: string
@@ -1311,6 +1009,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           approved_at?: string | null
@@ -1324,7 +1023,7 @@ export type Database = {
           deleted_by_email?: string | null
           deletion_note?: string | null
           deletion_reason?: string | null
-          documents?: Json
+          documents?: NonNullable<Json>
           email: string
           gst_number?: string | null
           id?: string
@@ -1353,7 +1052,7 @@ export type Database = {
           deleted_by_email?: string | null
           deletion_note?: string | null
           deletion_reason?: string | null
-          documents?: Json
+          documents?: NonNullable<Json>
           email?: string
           gst_number?: string | null
           id?: string
@@ -1387,6 +1086,7 @@ export type Database = {
           revoked_at: string | null
           scopes: string[]
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           created_at?: string
@@ -1442,6 +1142,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_type: string
           company_name: string
@@ -1480,6 +1181,7 @@ export type Database = {
           low_balance_threshold: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           balance?: number
           business_account_id: string
@@ -1506,7 +1208,7 @@ export type Database = {
       }
       cancellation_disputes: {
         Row: {
-          admin_notes: Json
+          admin_notes: NonNullable<Json>
           assigned_admin: string | null
           booking_id: string
           created_at: string
@@ -1521,8 +1223,9 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          admin_notes?: Json
+          admin_notes?: NonNullable<Json>
           assigned_admin?: string | null
           booking_id: string
           created_at?: string
@@ -1538,7 +1241,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          admin_notes?: Json
+          admin_notes?: NonNullable<Json>
           assigned_admin?: string | null
           booking_id?: string
           created_at?: string
@@ -1566,6 +1269,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           bio?: string | null
@@ -1597,6 +1301,7 @@ export type Database = {
           slug: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -1646,6 +1351,7 @@ export type Database = {
           updated_at: string
           view_count: number | null
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           body_html?: string | null
@@ -1734,6 +1440,7 @@ export type Database = {
           size_bytes: number | null
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           alt_text?: string | null
           created_at?: string
@@ -1766,6 +1473,7 @@ export type Database = {
           total_ratings: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           avg_delay_days?: number | null
           courier_id: string
@@ -1802,6 +1510,7 @@ export type Database = {
           to_email: string
           triggered_by: string | null
         }
+        ComputedFields: never
         Insert: {
           booking_id?: string | null
           cc_emails?: string[]
@@ -1851,6 +1560,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           body_html?: string
           cc_recipients?: string[]
@@ -1885,12 +1595,335 @@ export type Database = {
         }
         Relationships: []
       }
+      feedback_campaigns: {
+        Row: {
+          audience_summary: NonNullable<Json>
+          channels: string[]
+          completed_at: string | null
+          created_at: string
+          created_by: string
+          failed_count: number
+          id: string
+          name: string
+          requested_count: number
+          sent_count: number
+          skipped_count: number
+          status: string
+          survey_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience_summary?: NonNullable<Json>
+          channels: string[]
+          completed_at?: string | null
+          created_at?: string
+          created_by: string
+          failed_count?: number
+          id?: string
+          name: string
+          requested_count: number
+          sent_count?: number
+          skipped_count?: number
+          status?: string
+          survey_id: string
+        }
+        Update: {
+          audience_summary?: NonNullable<Json>
+          channels?: string[]
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string
+          failed_count?: number
+          id?: string
+          name?: string
+          requested_count?: number
+          sent_count?: number
+          skipped_count?: number
+          status?: string
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_campaigns_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_deliveries: {
+        Row: {
+          booking_id: string
+          campaign_id: string | null
+          channel: string
+          created_at: string
+          created_by: string
+          error: string | null
+          id: string
+          invitation_id: string
+          provider_log_id: string | null
+          recipient_masked: string
+          sent_at: string | null
+          status: string
+          survey_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          campaign_id?: string | null
+          channel: string
+          created_at?: string
+          created_by: string
+          error?: string | null
+          id?: string
+          invitation_id: string
+          provider_log_id?: string | null
+          recipient_masked: string
+          sent_at?: string | null
+          status?: string
+          survey_id: string
+          user_id: string
+        }
+        Update: {
+          booking_id?: string
+          campaign_id?: string | null
+          channel?: string
+          created_at?: string
+          created_by?: string
+          error?: string | null
+          id?: string
+          invitation_id?: string
+          provider_log_id?: string | null
+          recipient_masked?: string
+          sent_at?: string | null
+          status?: string
+          survey_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_deliveries_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_deliveries_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_deliveries_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_invitations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_deliveries_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_invitations: {
+        Row: {
+          booking_id: string
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          revoked_at: string | null
+          survey_id: string
+          token_hash: string
+          used_at: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          created_at?: string
+          created_by: string
+          expires_at: string
+          id?: string
+          revoked_at?: string | null
+          survey_id: string
+          token_hash: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          booking_id?: string
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          revoked_at?: string | null
+          survey_id?: string
+          token_hash?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_invitations_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_invitations_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_responses: {
+        Row: {
+          answers: NonNullable<Json>
+          booking_id: string | null
+          client_elapsed_ms: number
+          id: number
+          invitation_id: string | null
+          nps_score: number | null
+          overall_rating: number | null
+          source: string
+          submission_fingerprint: string
+          submitted_at: string
+          survey_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          answers: NonNullable<Json>
+          booking_id?: string | null
+          client_elapsed_ms: number
+          id?: never
+          invitation_id?: string | null
+          nps_score?: number | null
+          overall_rating?: number | null
+          source?: string
+          submission_fingerprint: string
+          submitted_at?: string
+          survey_id: string
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          booking_id?: string | null
+          client_elapsed_ms?: number
+          id?: never
+          invitation_id?: string | null
+          nps_score?: number | null
+          overall_rating?: number | null
+          source?: string
+          submission_fingerprint?: string
+          submitted_at?: string
+          survey_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_responses_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_responses_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: true
+            referencedRelation: "feedback_invitations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_responses_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_surveys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string
+          dlt_template_id: string | null
+          email_subject: string
+          email_template: string
+          estimated_minutes: number
+          form_type: string
+          id: string
+          public_enabled: boolean
+          question_count: number
+          questions: NonNullable<Json>
+          slug: string
+          sms_template: string
+          status: string
+          title: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          dlt_template_id?: string | null
+          email_subject?: string
+          email_template?: string
+          estimated_minutes: number
+          form_type: string
+          id?: string
+          public_enabled?: boolean
+          question_count: number
+          questions: NonNullable<Json>
+          slug: string
+          sms_template: string
+          status?: string
+          title: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          dlt_template_id?: string | null
+          email_subject?: string
+          email_template?: string
+          estimated_minutes?: number
+          form_type?: string
+          id?: string
+          public_enabled?: boolean
+          question_count?: number
+          questions?: NonNullable<Json>
+          slug?: string
+          sms_template?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: []
+      }
       merchant_api_rate_limits: {
         Row: {
           api_key_id: string
           request_count: number
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           api_key_id: string
           request_count?: number
@@ -1922,6 +1955,7 @@ export type Database = {
           response: Json | null
           status_code: number | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           api_key_id: string
@@ -1960,12 +1994,13 @@ export type Database = {
           file_name: string
           id: string
           row_count: number
-          rows: Json
+          rows: NonNullable<Json>
           status: string
           updated_at: string
           valid_row_count: number
-          validation_errors: Json
+          validation_errors: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           created_at?: string
@@ -1973,11 +2008,11 @@ export type Database = {
           file_name: string
           id?: string
           row_count?: number
-          rows?: Json
+          rows?: NonNullable<Json>
           status?: string
           updated_at?: string
           valid_row_count?: number
-          validation_errors?: Json
+          validation_errors?: NonNullable<Json>
         }
         Update: {
           business_account_id?: string
@@ -1986,11 +2021,11 @@ export type Database = {
           file_name?: string
           id?: string
           row_count?: number
-          rows?: Json
+          rows?: NonNullable<Json>
           status?: string
           updated_at?: string
           valid_row_count?: number
-          validation_errors?: Json
+          validation_errors?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -2008,17 +2043,18 @@ export type Database = {
           actor_user_id: string | null
           business_account_id: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           resource_id: string | null
           resource_type: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_user_id?: string | null
           business_account_id: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           resource_id?: string | null
           resource_type: string
@@ -2028,7 +2064,7 @@ export type Database = {
           actor_user_id?: string | null
           business_account_id?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           resource_id?: string | null
           resource_type?: string
@@ -2049,16 +2085,17 @@ export type Database = {
           category: string
           created_at: string
           id: string
-          settings: Json
+          settings: NonNullable<Json>
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           category: string
           created_at?: string
           id?: string
-          settings?: Json
+          settings?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
@@ -2067,7 +2104,7 @@ export type Database = {
           category?: string
           created_at?: string
           id?: string
-          settings?: Json
+          settings?: NonNullable<Json>
           updated_at?: string
           updated_by?: string | null
         }
@@ -2097,6 +2134,7 @@ export type Database = {
           signing_secret: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           business_account_id: string
           created_at?: string
@@ -2147,6 +2185,7 @@ export type Database = {
           phone: string
           verified: boolean
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           created_at?: string
@@ -2183,6 +2222,7 @@ export type Database = {
           summary: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           badges?: string[] | null
           cons?: string[] | null
@@ -2238,6 +2278,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           doc_number?: string | null
@@ -2303,6 +2344,7 @@ export type Database = {
           use_count: number | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           city: string
@@ -2353,6 +2395,7 @@ export type Database = {
           region: string | null
           state: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string | null
@@ -2393,6 +2436,7 @@ export type Database = {
           user_id: string | null
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           actual_days?: number | null
           booking_date?: string | null
@@ -2438,10 +2482,11 @@ export type Database = {
           partner_key: string | null
           previous_status: string | null
           raw_code: string | null
-          raw_payload: Json
+          raw_payload: NonNullable<Json>
           raw_status: string | null
           source: string
         }
+        ComputedFields: never
         Insert: {
           awb?: string | null
           booking_id?: string | null
@@ -2454,7 +2499,7 @@ export type Database = {
           partner_key?: string | null
           previous_status?: string | null
           raw_code?: string | null
-          raw_payload?: Json
+          raw_payload?: NonNullable<Json>
           raw_status?: string | null
           source?: string
         }
@@ -2470,7 +2515,7 @@ export type Database = {
           partner_key?: string | null
           previous_status?: string | null
           raw_code?: string | null
-          raw_payload?: Json
+          raw_payload?: NonNullable<Json>
           raw_status?: string | null
           source?: string
         }
@@ -2509,6 +2554,7 @@ export type Database = {
           updated_at: string
           variables: string[]
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           awb?: string | null
@@ -2584,6 +2630,7 @@ export type Database = {
           updated_by: string | null
           variables: string[]
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -2633,6 +2680,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           booking_id?: string | null
@@ -2679,8 +2727,9 @@ export type Database = {
           key: string
           updated_at: string
           updated_by: string | null
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string | null
@@ -2688,7 +2737,7 @@ export type Database = {
           key: string
           updated_at?: string
           updated_by?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Update: {
           created_at?: string
@@ -2697,7 +2746,7 @@ export type Database = {
           key?: string
           updated_at?: string
           updated_by?: string | null
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -2710,6 +2759,7 @@ export type Database = {
           sender_type: string
           ticket_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -2752,6 +2802,7 @@ export type Database = {
           razorpay_order_id: string | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           balance_after: number
@@ -2811,6 +2862,7 @@ export type Database = {
           pincode: string
           state: string | null
         }
+        ComputedFields: never
         Insert: {
           city?: string | null
           created_at?: string | null
@@ -2856,6 +2908,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           doc_number?: never
@@ -2896,18 +2949,6 @@ export type Database = {
       }
     }
     Functions: {
-      submit_feedback_response: {
-        Args: {
-          p_answers: Json
-          p_client_elapsed_ms: number
-          p_invitation_id: string
-          p_nps_score: number
-          p_overall_rating: number
-          p_source: string
-          p_submission_fingerprint: string
-        }
-        Returns: number
-      }
       b2b_resolve_month: {
         Args: { _business_id: string; _version_id: string }
         Returns: Json
@@ -2930,6 +2971,18 @@ export type Database = {
       merchant_api_consume_rate_limit: {
         Args: { _api_key_id: string; _limit: number }
         Returns: Json
+      }
+      submit_feedback_response: {
+        Args: {
+          p_answers: Json
+          p_client_elapsed_ms: number
+          p_invitation_id: string
+          p_nps_score: number
+          p_overall_rating: number
+          p_source: string
+          p_submission_fingerprint: string
+        }
+        Returns: number
       }
       wallet_apply: {
         Args: {
@@ -2993,7 +3046,8 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -3017,7 +3071,8 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -3041,7 +3096,8 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
