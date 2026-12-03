@@ -8,8 +8,7 @@ export const SUPPLIER = {
     "Flat No. 5, Building No. 3, 2nd Floor, Atur Park, Naylore Road, Koregaon Park, Pune, Maharashtra, India - 411001",
   state: PLACE_OF_SUPPLY_STATE,
   stateCode: "27",
-  // Set the real GSTIN here once confirmed; invoices show "Applied for" until then.
-  gstin: "" as string,
+  gstin: "27AALCV3345H1Z2" as string,
   email: "support@viasetu.com",
   sac: "996812",
   sacDescription: "Courier services (facilitation)",
