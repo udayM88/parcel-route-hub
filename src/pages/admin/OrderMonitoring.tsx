@@ -37,6 +37,7 @@ import {
 
 import { resolvePartnerKey, trackingFunctionFor, labelFunctionFor, trackingBody } from "@/lib/partner-functions";
 import { isFreshLabelUrl } from "@/lib/label-url";
+import { openInvoice } from "@/lib/invoice";
 
 
 // Resolve the courier partner from partner_id / booking_source / courier_name.
@@ -1404,6 +1405,28 @@ const OrderMonitoring = () => {
                   <Button variant="outline" onClick={handleDownloadLabel} disabled={labelLoading}>
                     {labelLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
                     Download Label
+                  </Button>
+                )}
+                {(["paid", "external_settled", "captured"].includes(String(selectedBooking.payment_status || "").toLowerCase()) || !!selectedBooking.payment_id) && !["FAILED", "PAYMENT_ABANDONED", "PENDING_PAYMENT"].includes(String(selectedBooking.status || "").toUpperCase()) && (
+                  <Button variant="outline" onClick={() => {
+                    const b = selectedBooking;
+                    const ok = openInvoice({
+                      orderId: b.id,
+                      orderDate: b.created_at,
+                      carrierName: b.courier_name,
+                      awb: b.prayog_awb || b.tracking_id || undefined,
+                      paymentId: b.payment_id,
+                      pickup: { name: b.sender_name, phone: b.sender_phone, street: b.sender_address, city: b.sender_city, state: b.sender_state, zip: b.sender_pincode },
+                      delivery: { name: b.receiver_name, phone: b.receiver_phone, street: b.receiver_address, city: b.receiver_city, state: b.receiver_state, zip: b.receiver_pincode },
+                      total: Number(b.courier_price) || 0,
+                      gst: b.gst ?? null,
+                      boxes: b.box_count || parcels.length || 1,
+                      weightKg: b.chargeable_weight_g ? b.chargeable_weight_g / 1000 : Number(b.package_weight) || undefined,
+                    });
+                    if (!ok) toast({ title: "Popup blocked", description: "Allow popups to download the invoice.", variant: "destructive" });
+                  }}>
+                    <FileText className="h-4 w-4 mr-2" />
+                    Download Invoice
                   </Button>
                 )}
                 {canChangeStatus && canManuallyUpdateStatus(selectedBooking.status) && (
