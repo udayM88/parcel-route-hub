@@ -129,6 +129,7 @@ Deno.serve(async (req) => {
           failure_step: b.failure_step || null,
           refund_id: b.refund_id || null,
         },
+        metadata: { gstInvoice: b.gst_invoice_details || undefined },
         statusReason: b.failure_reason || null,
       };
     });

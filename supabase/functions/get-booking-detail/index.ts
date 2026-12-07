@@ -179,6 +179,7 @@ Deno.serve(async (req) => {
         gstAmount: Number(b.gst || 0),
         totalAmount: Number(b.courier_price || 0),
         platformFee: Number(b.platform_fee || 0),
+        gstInvoice: b.gst_invoice_details || undefined,
       },
       _booking: {
         id: b.id,

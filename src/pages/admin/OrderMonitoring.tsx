@@ -1420,6 +1420,7 @@ const OrderMonitoring = () => {
                       delivery: { name: b.receiver_name, phone: b.receiver_phone, street: b.receiver_address, city: b.receiver_city, state: b.receiver_state, zip: b.receiver_pincode },
                       total: Number(b.courier_price) || 0,
                       gst: b.gst ?? null,
+                      company: (b as any).gst_invoice_details ?? null,
                       boxes: b.box_count || parcels.length || 1,
                       weightKg: b.chargeable_weight_g ? b.chargeable_weight_g / 1000 : Number(b.package_weight) || undefined,
                     });

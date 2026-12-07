@@ -1,4 +1,5 @@
 import { ewayBillError } from "../_shared/eway-bill.ts";
+import { gstInvoiceError, normalizeGstin } from "../_shared/gst-buyer.ts";
 import { getEnvironmentFromRequest, getRazorpayConfig } from "../_shared/environment.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildBookingRow, syncBookingBoxes, type BookingDraft } from "../_shared/booking-draft.ts";
@@ -45,6 +46,12 @@ Deno.serve(async (req) => {
     }
 
 
+    if (booking_draft?.gst_invoice_details) {
+      const gErr = gstInvoiceError(booking_draft.gst_invoice_details);
+      if (gErr) return new Response(JSON.stringify({ error: gErr }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const g = booking_draft.gst_invoice_details;
+      booking_draft.gst_invoice_details = { company_name: g.company_name.trim(), gstin: normalizeGstin(g.gstin), billing_address: g.billing_address.trim() };
+    }
     if (booking_draft) {
       const ewErr = ewayBillError(booking_draft.shipment_value, booking_draft.eway_bill_number, booking_draft.eway_bill_path);
       if (ewErr) return new Response(JSON.stringify({ error: ewErr }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });

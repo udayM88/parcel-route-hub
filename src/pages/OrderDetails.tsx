@@ -94,6 +94,7 @@ interface OrderDetails {
     source?: string;
     baseFare?: number;
     gstAmount?: number;
+    gstInvoice?: { company_name: string; gstin: string; billing_address: string };
     totalAmount?: number;
     platformFee?: number;
   };
@@ -246,6 +247,7 @@ const OrderDetails = () => {
       pickup, delivery,
       total: order.metadata?.totalAmount || order.payment?.finalAmount || 0,
       gst: order.metadata?.gstAmount,
+      company: order.metadata?.gstInvoice,
       boxes: order.boxCount || order.parcels?.length,
       weightKg: order.shipments?.[0]?.physicalWeight,
     });

@@ -754,6 +754,7 @@ export type Database = {
           failure_step: string | null
           goods_type: string
           gst: number | null
+          gst_invoice_details: Json | null
           height: string | null
           id: string
           insurance_amount: number | null
@@ -833,6 +834,7 @@ export type Database = {
           failure_step?: string | null
           goods_type: string
           gst?: number | null
+          gst_invoice_details?: Json | null
           height?: string | null
           id?: string
           insurance_amount?: number | null
@@ -911,6 +913,7 @@ export type Database = {
           failure_step?: string | null
           goods_type?: string
           gst?: number | null
+          gst_invoice_details?: Json | null
           height?: string | null
           id?: string
           insurance_amount?: number | null

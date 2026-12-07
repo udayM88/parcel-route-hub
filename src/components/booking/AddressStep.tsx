@@ -1,4 +1,5 @@
 import { ewayBillError, requiresEwayBill } from "@/lib/eway-bill";
+import { gstInvoiceError, gstinState, isValidGstin, type GstInvoiceDetails } from "@/lib/gst-buyer";
 import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -101,6 +102,8 @@ interface AddressStepProps {
   shipmentValue: string;
   ewayBillNumber?: string;
   ewayBillPath?: string;
+  gstInvoice?: GstInvoiceDetails | null;
+  onGstInvoiceChange?: (d: GstInvoiceDetails | null) => void;
   packageDescription: string;
   onSenderChange: (field: string, value: string) => void;
   onReceiverChange: (field: string, value: string) => void;
@@ -118,6 +121,8 @@ const AddressStep = ({
   shipmentValue,
   ewayBillNumber = "",
   ewayBillPath = "",
+  gstInvoice = null,
+  onGstInvoiceChange,
   packageDescription,
   onSenderChange,
   onReceiverChange,
@@ -252,6 +257,11 @@ const AddressStep = ({
     const ewErr = ewayBillError(shipmentValue, ewayBillNumber, ewayBillPath);
     if (ewErr) {
       toast({ title: "E-Way Bill required", description: ewErr, variant: "destructive" });
+      return;
+    }
+    const gErr = gstInvoiceError(gstInvoice);
+    if (gErr) {
+      toast({ title: "Company GST details", description: gErr, variant: "destructive" });
       return;
     }
     // Defensive submit-time pincode guard
@@ -685,6 +695,43 @@ const AddressStep = ({
                   {ewayUploading ? "Uploading…" : ewayBillPath ? "✓ E-Way Bill uploaded" : "Not uploaded yet"}
                 </p>
               </div>
+            </div>
+          )}
+
+          {onGstInvoiceChange && (
+            <div className="rounded-lg border border-primary p-4 space-y-3">
+              <label className="flex items-center gap-2 text-sm font-semibold text-foreground cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={!!gstInvoice}
+                  onChange={(e) => onGstInvoiceChange(e.target.checked ? { company_name: "", gstin: "", billing_address: "" } : null)}
+                />
+                Booking for a company? Get a GST invoice (for input tax credit)
+              </label>
+              {gstInvoice && (
+                <>
+                  <div>
+                    <Label htmlFor="gst-company" className="font-semibold text-foreground">Company legal name *</Label>
+                    <Input id="gst-company" value={gstInvoice.company_name} placeholder="e.g., Acme Technologies Pvt Ltd"
+                      onChange={(e) => onGstInvoiceChange({ ...gstInvoice, company_name: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label htmlFor="gst-number" className="font-semibold text-foreground">Company GSTIN *</Label>
+                    <Input id="gst-number" maxLength={15} value={gstInvoice.gstin} placeholder="15-character GSTIN"
+                      onChange={(e) => onGstInvoiceChange({ ...gstInvoice, gstin: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 15) })} />
+                    <p className="text-xs text-foreground font-medium mt-1">
+                      {gstInvoice.gstin.length === 15
+                        ? isValidGstin(gstInvoice.gstin) ? `✓ Registered in ${gstinState(gstInvoice.gstin)}` : "This GSTIN doesn't look valid"
+                        : "Invoice tax (CGST+SGST or IGST) follows the GSTIN's state"}
+                    </p>
+                  </div>
+                  <div>
+                    <Label htmlFor="gst-address" className="font-semibold text-foreground">Registered billing address *</Label>
+                    <Input id="gst-address" value={gstInvoice.billing_address} placeholder="Address as on the GST certificate, with pincode"
+                      onChange={(e) => onGstInvoiceChange({ ...gstInvoice, billing_address: e.target.value })} />
+                  </div>
+                </>
+              )}
             </div>
           )}
 

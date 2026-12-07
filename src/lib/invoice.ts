@@ -1,6 +1,7 @@
 // Shared customer tax-invoice builder (consumer History + Order Details).
 // Supplier identity lives here so every invoice prints the same statutory details.
 import { PLACE_OF_SUPPLY_STATE } from "./accounts-export";
+import { gstinState, type GstInvoiceDetails } from "./gst-buyer";
 import logoAsset from "@/assets/viasetu-logo.png.asset.json";
 
 const logoSrc = () => (typeof window !== "undefined" ? window.location.origin : "https://www.viasetu.com") + logoAsset.url;
@@ -75,6 +76,8 @@ export interface InvoiceInput {
   gst?: number | null;
   boxes?: number;
   weightKg?: number;
+  /** Company buyer details for a B2B GST invoice (place of supply = GSTIN state). */
+  company?: GstInvoiceDetails | null;
 }
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -82,7 +85,8 @@ const addr = (a?: InvoiceAddress) =>
   a ? `<b>${esc(a.name)}</b><br/>${esc(a.phone)}<br/>${esc(a.street)}<br/>${esc(a.city)}, ${esc(a.state)} - ${esc(a.zip)}` : "Not available";
 
 export function buildInvoiceHtml(i: InvoiceInput): string {
-  const billState = i.pickup?.state;
+  const co = i.company && i.company.gstin ? i.company : null;
+  const billState = co ? gstinState(co.gstin) || i.pickup?.state : i.pickup?.state;
   const tax = computeInvoiceTax(i.total, billState, i.gst);
   const no = invoiceNumber(i.orderId, i.orderDate);
   const date = new Date(i.orderDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
@@ -102,7 +106,8 @@ table{width:100%;border-collapse:collapse;margin-bottom:16px}th{background:#000;
 <div class="top"><img src="${logoSrc()}" alt="ViaSetu"/><h2>TAX INVOICE</h2></div><div class="in">
 <div class="h"><div><h1>${esc(SUPPLIER.legalName)}</h1><p class="m">${esc(SUPPLIER.address)}<br/>GSTIN: ${esc(SUPPLIER.gstin || "Applied for")} · State: ${esc(SUPPLIER.state)} (${SUPPLIER.stateCode})<br/>${esc(SUPPLIER.email)}</p></div>
 <div style="flex-shrink:0"><p class="m" style="text-align:right;white-space:nowrap">Invoice No: <b>${esc(no)}</b><br/>Date: ${esc(date)}<br/>Order ID: ${esc(String(i.orderId).slice(0, 8).toUpperCase())}<br/>Place of supply: ${esc(billState || "—")}</p></div></div>
-<div class="g"><div class="b"><h3>Billed to / Pickup</h3>${addr(i.pickup)}</div><div class="b"><h3>Deliver to</h3>${addr(i.delivery)}</div></div>
+${co ? `<div class="b" style="margin-bottom:16px"><h3>Billed to (registered recipient)</h3><b>${esc(co.company_name)}</b><br/>GSTIN: ${esc(co.gstin)}<br/>${esc(co.billing_address)}${i.pickup?.name ? `<br/>Attn: ${esc(i.pickup.name)} (${esc(i.pickup.phone)})` : ""}</div>` : ""}
+<div class="g"><div class="b"><h3>${co ? "Pickup from" : "Billed to / Pickup"}</h3>${addr(i.pickup)}</div><div class="b"><h3>Deliver to</h3>${addr(i.delivery)}</div></div>
 <table><thead><tr><th>Description</th><th>SAC</th><th>Courier / AWB</th><th>Details</th><th style="text-align:right">Taxable value</th></tr></thead>
 <tbody><tr><td>${esc(SUPPLIER.sacDescription)}</td><td>${SUPPLIER.sac}</td><td>${esc(i.carrierName || "—")}<br/>${esc(i.awb || "—")}</td><td>${i.boxes ? `${i.boxes} box(es)` : ""}${i.weightKg ? ` · ${i.weightKg} kg` : ""}</td><td style="text-align:right">${inr(tax.taxable)}</td></tr></tbody></table>
 <table class="t"><tr><td>Taxable value</td><td>${inr(tax.taxable)}</td></tr>${taxRows}<tr class="tot"><td>Total (incl. GST)</td><td>${inr(tax.total)}</td></tr></table>

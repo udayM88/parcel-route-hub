@@ -570,6 +570,7 @@ const History = () => {
                             delivery: order.addresses?.find(a => a.type === 'DELIVERY'),
                             total: order.payment?.finalAmount || 0,
                             weightKg: order.shipments?.[0]?.physicalWeight,
+                            company: (order as any).metadata?.gstInvoice,
                           });
                           if (!ok) toast({ title: 'Popup blocked', description: 'Allow popups to download the invoice.', variant: 'destructive' });
                         }}

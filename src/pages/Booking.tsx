@@ -1,4 +1,5 @@
 import { ewayBillError } from "@/lib/eway-bill";
+import { gstInvoiceError, normalizeGstin, type GstInvoiceDetails } from "@/lib/gst-buyer";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
@@ -52,6 +53,8 @@ const Booking = () => {
   const [shipmentValue, setShipmentValue] = useState("");
   const [ewayBillNumber, setEwayBillNumber] = useState("");
   const [ewayBillPath, setEwayBillPath] = useState("");
+  const [gstInvoice, setGstInvoice] = useState<GstInvoiceDetails | null>(null);
+  const gstInvoiceDraft = gstInvoice ? { ...gstInvoice, gstin: normalizeGstin(gstInvoice.gstin) } : null;
   // Parcels 2..10 of a multi-parcel order (parcel 1 = the fields above).
   const [extraParcels, setExtraParcels] = useState<Parcel[]>([]);
   const [weightUnit, setWeightUnit] = useState<'kg' | 'g'>('kg');
@@ -523,6 +526,8 @@ const Booking = () => {
   const handleProceedToPayment = () => {
     const ewErr = ewayBillError(shipmentValue, ewayBillNumber, ewayBillPath);
     if (ewErr) { toast({ title: "E-Way Bill required", description: ewErr, variant: "destructive" }); setCurrentStep(4); return; }
+    const gErr = gstInvoiceError(gstInvoice);
+    if (gErr) { toast({ title: "Company GST details", description: gErr, variant: "destructive" }); setCurrentStep(4); return; }
     if (assistedContext) {
       handleSendAdminPaymentLink();
       return;
@@ -576,6 +581,7 @@ const Booking = () => {
     shipment_value: shipmentValue ? parseFloat(shipmentValue) : null,
     eway_bill_number: ewayBillNumber || null,
     eway_bill_path: ewayBillPath || null,
+        gst_invoice_details: gstInvoiceDraft,
     urgency: urgency || 'standard',
     courier_name: selectedCourierData.name,
     courier_price: totalAmount,
@@ -1356,6 +1362,7 @@ const Booking = () => {
         shipment_value: shipmentValue ? parseFloat(shipmentValue) : null,
         eway_bill_number: ewayBillNumber || null,
         eway_bill_path: ewayBillPath || null,
+        gst_invoice_details: gstInvoiceDraft,
         urgency: urgency || "standard",
         packaging_required: false,
         insurance_required: false,
@@ -1487,7 +1494,7 @@ const Booking = () => {
           shipmentValue: Number(shipmentValue) || 0
         }} />;
       case 4:
-        return <AddressStep senderData={senderData} receiverData={receiverData} pickupPincode={pickupPincode} deliveryPincode={deliveryPincode} shipmentValue={shipmentValue} ewayBillNumber={ewayBillNumber} ewayBillPath={ewayBillPath} packageDescription={packageDescription} onSenderChange={(field, value) => setSenderData(prev => ({
+        return <AddressStep senderData={senderData} receiverData={receiverData} pickupPincode={pickupPincode} deliveryPincode={deliveryPincode} shipmentValue={shipmentValue} ewayBillNumber={ewayBillNumber} ewayBillPath={ewayBillPath} gstInvoice={gstInvoice} onGstInvoiceChange={setGstInvoice} packageDescription={packageDescription} onSenderChange={(field, value) => setSenderData(prev => ({
           ...prev,
           [field]: value
         }))} onReceiverChange={(field, value) => setReceiverData(prev => ({
@@ -1634,6 +1641,7 @@ const Booking = () => {
         shipment_value: shipmentValue ? parseFloat(shipmentValue) : null,
         eway_bill_number: ewayBillNumber || null,
         eway_bill_path: ewayBillPath || null,
+        gst_invoice_details: gstInvoiceDraft,
         urgency: urgency || 'standard',
         courier_name: selectedCourierData.name ?? '',
         courier_price: totalAmount,

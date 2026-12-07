@@ -23,6 +23,7 @@ export interface BookingDraft {
   shipment_value?: number | null;
   eway_bill_number?: string | null;
   eway_bill_path?: string | null;
+  gst_invoice_details?: { company_name: string; gstin: string; billing_address: string } | null;
   urgency?: string;
   courier_name?: string;
   courier_price?: number;
@@ -67,6 +68,7 @@ export function buildBookingRow(draft: BookingDraft, userId: string) {
     shipment_value: draft.shipment_value ?? null,
     eway_bill_number: draft.eway_bill_number ?? null,
     eway_bill_path: draft.eway_bill_path ?? null,
+    gst_invoice_details: draft.gst_invoice_details ?? null,
     urgency: draft.urgency ?? "standard",
     courier_name: draft.courier_name ?? "",
     courier_price: draft.courier_price ?? 0,
