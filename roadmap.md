@@ -1,3 +1,9 @@
+# Project monitoring fixes (2026-12-07)
+- [x] Verify E-Way Bill storage: live private `eway-bills` bucket exists with 10 MB PDF/JPG/PNG limits; finding is stale.
+- [x] Fix and test single-parcel business finalization so its box row receives the AWB, label and terminal booking state; function deployed, 4 Deno tests pass, no live paid booking attempted.
+- [x] Verify and fix CMS static-route fallback for newly published or metadata-incomplete content without losing crawler SEO.
+- [x] Point every WooCommerce download at the 1.2.1 package required by controlled sandbox authorization; focused tests, visible buttons and HTTP 200 downloads verified.
+
 # Shadowfax production activation
 - [x] Enable the courier toggle with explicit approval and check the production endpoint.
 - [x] Correct coverage queries to documented pickup, delivery and seller-return services and exact Regular tiers.

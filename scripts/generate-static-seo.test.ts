@@ -43,24 +43,27 @@ describe("static SEO route HTML", () => {
     }), /missing an empty #root/);
   });
 
-  it("routes extensionless production URLs to generated HTML before the SPA fallback", () => {
+  it("keeps fixed SEO routes while dynamic CMS URLs fall back to the live React app", () => {
     const config = JSON.parse(readFileSync("vercel.json", "utf8")) as {
       rewrites: Array<{ source: string; destination: string }>;
     };
     const fallbackIndex = config.rewrites.findIndex((rewrite) => rewrite.destination === "/index.html");
-    const expected = [
+    assert.ok(fallbackIndex > -1, "SPA fallback rewrite is missing");
+
+    for (const [source, destination] of [
       ["/tracking", "/tracking/index.html"],
       ["/blog", "/blog/index.html"],
-      ["/blog/:slug", "/blog/:slug/index.html"],
-      ["/p/:slug", "/p/:slug/index.html"],
-      ["/courier/:slug", "/courier/:slug/index.html"],
-    ];
-
-    assert.ok(fallbackIndex > -1, "SPA fallback rewrite is missing");
-    for (const [source, destination] of expected) {
+    ]) {
       const routeIndex = config.rewrites.findIndex((rewrite) => rewrite.source === source && rewrite.destination === destination);
       assert.ok(routeIndex > -1, `missing SEO rewrite for ${source}`);
       assert.ok(routeIndex < fallbackIndex, `${source} must be resolved before the SPA fallback`);
+    }
+
+    for (const source of ["/blog/:slug", "/p/:slug", "/courier/:slug"]) {
+      const missingFileRewrite = config.rewrites.some((rewrite) =>
+        rewrite.source === source && rewrite.destination === `${source}/index.html`,
+      );
+      assert.equal(missingFileRewrite, false, `${source} must not require a build-time HTML file`);
     }
   });
 

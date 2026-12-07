@@ -14,6 +14,7 @@ import { dispatchEmail } from "../_shared/notify-email.ts";
 // `x-internal-key` header (or an Authorization bearer with the same value).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { bookingFunctionFor, partnerIdFor, resolvePartnerKey } from "../_shared/partner-key.ts";
+import { parcelFlowFor } from "../_shared/parcel-flow.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -150,12 +151,13 @@ Deno.serve(async (req) => {
       .eq("booking_id", bookingId)
       .order("box_index", { ascending: true });
 
-    if (boxRows && boxRows.length > 1) {
+    const parcelFlow = parcelFlowFor(partnerFn, boxRows?.length || 0);
+    if (boxRows && parcelFlow !== "single") {
       const results: any[] = [];
       // Shadowfax supports true multi-package orders (MPS): one call, one parent
       // AWB for cancellation/tracking, one child AWB per box for labels.
       let sfxParentAwb: string | null = null;
-      if (partnerFn === "shadowfax-booking" && boxRows.every((b: any) => !b.tracking_id)) {
+      if (parcelFlow === "shadowfax_mps" && boxRows.every((b: any) => !b.tracking_id)) {
         let payload: any = null; let errorMessage: string | null = null;
         try {
           const res = await fetch(`${supabaseUrl}/functions/v1/${partnerFn}`, {
@@ -181,12 +183,12 @@ Deno.serve(async (req) => {
             partner_order_id: errorMessage ? null : (pk?.package_id || orderId),
             error_message: errorMessage,
           }).eq("id", box.id);
-          results.push({ box_index: box.box_index, success: !errorMessage, tracking_id: awb, label_url: null, error: errorMessage });
+          results.push({ box_index: box.box_index, success: !errorMessage, tracking_id: awb, label_url: null, partner_order_id: errorMessage ? null : (pk?.package_id || orderId), error: errorMessage });
         }
       }
       for (const box of (sfxParentAwb !== null || results.length ? [] : boxRows)) {
         if (box.tracking_id) {
-          results.push({ box_index: box.box_index, success: true, tracking_id: box.tracking_id, label_url: box.label_url });
+          results.push({ box_index: box.box_index, success: true, tracking_id: box.tracking_id, label_url: box.label_url, partner_order_id: box.partner_order_id });
           continue;
         }
         const boxOrderId = box.partner_order_id || `${orderId}${String(box.box_index).padStart(2, "0")}`;
@@ -236,7 +238,7 @@ Deno.serve(async (req) => {
           error_message: errorMessage,
         }).eq("id", box.id);
 
-        results.push({ box_index: box.box_index, success: ok, tracking_id: awb, label_url: labelUrl, error: errorMessage });
+        results.push({ box_index: box.box_index, success: ok, tracking_id: awb, label_url: labelUrl, partner_order_id: ok ? (upstreamOrderId || boxOrderId) : boxOrderId, error: errorMessage });
       }
 
       const booked = results.filter((r) => r.success);
@@ -320,7 +322,7 @@ Deno.serve(async (req) => {
         prayog_awb: sfxParentAwb || firstBooked.tracking_id,
         tracking_id: sfxParentAwb || firstBooked.tracking_id,
         label_url: firstBooked.label_url,
-        prayog_order_id: orderId,
+        prayog_order_id: boxRows.length === 1 ? (firstBooked.partner_order_id || orderId) : orderId,
         partner_id: row.partner_id || partnerIdFromFn(partnerFn),
         booking_source: partnerIdFromFn(partnerFn),
         box_count: boxRows.length,
@@ -345,7 +347,7 @@ Deno.serve(async (req) => {
 
       return json({
         booked: true,
-        multi: true,
+        multi: boxRows.length > 1,
         awb_number: firstBooked.tracking_id,
         tracking_id: firstBooked.tracking_id,
         label_url: firstBooked.label_url,

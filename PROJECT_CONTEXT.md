@@ -11,6 +11,13 @@ This file is the persistent project handoff. Read it before making changes and u
 - This is a frontend-only behavior change. It does not alter authentication, booking APIs, Supabase data, Edge Functions, or native app behavior.
 - Verification passed: TypeScript, targeted ESLint, Vite production build, focused mobile Playwright navigation, and `git diff --check`.
 
+## Project monitoring corrections (2026-12-07)
+
+- Confirmed the live private `eway-bills` storage bucket already exists with a 10 MB limit and PDF/JPEG/PNG support. The reported missing-bucket issue was stale; no storage or booking-rule change was made.
+- Prepared single-parcel business orders now use the per-parcel finalization path whenever a `booking_boxes` row exists, so successful AWB/label and failure states reach both the parcel and parent booking. Shadowfax uses MPS only for two or more parcels, and a single parcel retains the upstream partner order ID on the parent booking. `create-consumer-shipment` was deployed; four focused Deno tests pass and the live unauthenticated request correctly returns HTTP 401. No real payment or courier booking was created.
+- Removed build-time-file rewrites for dynamic `/blog/:slug`, `/p/:slug` and `/courier/:slug` URLs. Those routes now reach the SPA catch-all even when content is new or has incomplete metadata; the existing dynamic crawler prerender remains in place. Fixed `/tracking` and `/blog` static SEO entries are unchanged.
+- All merchant/public WooCommerce download buttons now serve the 1.2.1 production or sandbox package required for store-proof sandbox authorization. Focused tests, visible sample-merchant/public-link checks and HTTP 200 download checks pass; no WordPress store connection was attempted.
+
 ## Project objective
 
 Build the ViaSetu Merchant Console inside the existing ViaSetu/Lovable application. Merchants should be able to manage shipping operations, use the ViaSetu API from WooCommerce/WordPress or custom React/Next.js sites, maintain a prepaid wallet, and view tenant-scoped operational data.
