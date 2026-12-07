@@ -1,8 +1,15 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-11-28 (Asia/Kolkata)
+Last updated: 2026-12-07 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Mobile website booking entry (2026-12-07)
+
+- Removed the mobile app-promotion bottom sheet from the public website. The sheet previously interrupted `Send a Parcel` with `Get the ViaSetu App` and `Continue on website` choices.
+- Every public `Send a Parcel` action now opens the existing `/login` website booking flow directly on mobile, tablet, and desktop. Standalone App Store and Google Play download badges remain unchanged.
+- This is a frontend-only behavior change. It does not alter authentication, booking APIs, Supabase data, Edge Functions, or native app behavior.
+- Verification passed: TypeScript, targeted ESLint, Vite production build, focused mobile Playwright navigation, and `git diff --check`.
 
 ## Project objective
 
