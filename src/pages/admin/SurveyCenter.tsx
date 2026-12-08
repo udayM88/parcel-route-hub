@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronDown,
   Clipboard,
-  Download,
   ExternalLink,
+  FileSpreadsheet,
   FileText,
+  Filter,
   Link2,
   Mail,
   MessageSquareText,
@@ -14,6 +16,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Settings2,
@@ -21,12 +24,17 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Upload,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { formatMaskedContact } from "@/lib/contact-mask";
+import { parseFeedbackAudienceRows } from "@/lib/feedback-audience-import";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  approvedFeedbackSmsTemplate,
+  feedbackSmsRegistration,
   surveyTemplates,
   type SurveyQuestion,
   type SurveyQuestionType,
@@ -53,6 +61,7 @@ type SurveyRow = {
 type ResponseRow = {
   id: number;
   survey_id: string;
+  invitation_id: string | null;
   booking_id: string | null;
   answers: Json;
   nps_score: number | null;
@@ -71,6 +80,15 @@ type BookingRow = {
   status: string | null;
   payment_status: string | null;
   created_at: string;
+};
+type ResponseCustomer = {
+  id: string;
+  receiver_name: string;
+  status: string | null;
+};
+type InvitationRecipient = {
+  id: string;
+  recipient_name: string | null;
 };
 type GeneratedLink = {
   url: string;
@@ -92,13 +110,45 @@ type CampaignRow = {
   skipped_count: number;
   status: string;
   created_at: string;
+  audience_summary: Json;
 };
-type ChannelStatus = { sms: boolean; email: boolean; ai: boolean };
+type ChannelStatus = {
+  sms: boolean;
+  email: boolean;
+  ai: boolean;
+  sms_provider?: boolean;
+  sms_template?: boolean;
+};
 type AiDraft = {
   campaign_name: string;
   email_subject: string;
   email_template: string;
   audience_note: string;
+};
+type AudienceImportSummary = {
+  fileName: string;
+  rows: number;
+  matched: number;
+  selected: number;
+  duplicates: number;
+  invalidReferences: string[];
+};
+type LiveStatus = "connecting" | "live" | "polling";
+type FunctionPayload = {
+  success?: boolean;
+  token?: string;
+  url?: string;
+  expires_at?: string;
+  error?: string;
+  customer?: {
+    first_name?: string;
+    display_name?: string;
+    order_reference?: string;
+    masked_phone?: string;
+    masked_email?: string;
+  };
+  sms?: { ok?: boolean; reason?: string };
+  email?: { ok?: boolean; reason?: string };
 };
 
 const fallbackSurveys: SurveyRow[] = surveyTemplates.map((survey, index) => ({
@@ -122,6 +172,8 @@ const fallbackSurveys: SurveyRow[] = surveyTemplates.map((survey, index) => ({
   public_enabled: true,
   version: 1,
 }));
+const feedbackDltEnvName = (slug: string) =>
+  `FAST2SMS_FEEDBACK_DLT_${slug.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
 const emptyQuestion = (position: number): SurveyQuestion => ({
   id: `question_${position}_${Date.now().toString(36)}`,
   title: "",
@@ -132,18 +184,129 @@ const emptyQuestion = (position: number): SurveyQuestion => ({
 });
 const shortOrder = (id: string | null) =>
   id ? id.slice(-8).toUpperCase() : "SHARED";
+const answerRecord = (answers: Json): Record<string, Json> =>
+  answers && typeof answers === "object" && !Array.isArray(answers)
+    ? (answers as Record<string, Json>)
+    : {};
+const answerText = (answer: Json | undefined) => {
+  if (
+    answer === undefined ||
+    answer === null ||
+    answer === "" ||
+    (Array.isArray(answer) && answer.length === 0)
+  )
+    return "Not answered";
+  if (Array.isArray(answer)) return answer.map(String).join(", ");
+  if (typeof answer === "object") return JSON.stringify(answer);
+  return String(answer);
+};
+const humanizeAnswerKey = (key: string) =>
+  key
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+const responseAnswerName = (
+  answers: Record<string, Json>,
+  questions: SurveyQuestion[],
+) => {
+  const nameQuestion = questions.find(
+    (question) =>
+      question.type === "text" &&
+      /\b(customer\s+name|full\s+name|name)\b/i.test(question.title),
+  );
+  const possibleKeys = [
+    nameQuestion?.id,
+    "customer_name",
+    "full_name",
+    "name",
+  ].filter((key): key is string => Boolean(key));
+  for (const key of possibleKeys) {
+    const value = answers[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
+};
+const bookingMatchesCategory = (
+  booking: BookingRow,
+  status: string,
+  paymentStatus: string,
+) =>
+  (status === "all" || String(booking.status || "Unspecified") === status) &&
+  (paymentStatus === "all" ||
+    String(booking.payment_status || "Unspecified") === paymentStatus);
+const bookingSupportsChannels = (
+  booking: BookingRow,
+  channels: ("sms" | "email")[],
+) =>
+  (channels.includes("sms") && booking.has_sms) ||
+  (channels.includes("email") && booking.has_email);
+const campaignAudienceLabel = (summary: Json) => {
+  if (!summary || typeof summary !== "object" || Array.isArray(summary)) return "";
+  const filter = summary.audience_filter;
+  if (!filter || typeof filter !== "object" || Array.isArray(filter)) return "";
+  const values = [filter.status, filter.payment_status]
+    .filter((value) => typeof value === "string" && value !== "all")
+    .map(String);
+  return values.join(" / ");
+};
+
+const readFunctionPayload = async (
+  data: unknown,
+  error: unknown,
+): Promise<FunctionPayload | null> => {
+  if (data && typeof data === "object") return data as FunctionPayload;
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        return (await context.clone().json()) as FunctionPayload;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+};
+
+const invitationErrorCopy = (payload: FunctionPayload | null) => {
+  if (payload?.sms?.reason) return String(payload.sms.reason);
+  if (payload?.email?.reason) return String(payload.email.reason);
+  const messages: Record<string, string> = {
+    invalid_manual_recipient: "Enter a valid customer name and 10-digit mobile number",
+    booking_not_eligible: "This order is not eligible for feedback",
+    booking_not_found: "The selected order could not be found",
+    survey_unavailable: "Publish this form before creating an invitation",
+    sms_not_configured: "SMS provider or approved DLT template is not configured",
+    not_authorized: "Only a super admin can create feedback invitations",
+  };
+  return messages[String(payload?.error || "")] || "The feedback invitation could not be completed";
+};
 
 const SurveyCenter = () => {
   const [surveys, setSurveys] = useState<SurveyRow[]>(fallbackSurveys);
   const [selectedId, setSelectedId] = useState(fallbackSurveys[0].id);
   const [responses, setResponses] = useState<ResponseRow[]>([]);
   const [bookings, setBookings] = useState<BookingRow[]>([]);
+  const [responseCustomers, setResponseCustomers] = useState<
+    Record<string, ResponseCustomer>
+  >({});
+  const [invitationRecipients, setInvitationRecipients] = useState<
+    Record<string, string>
+  >({});
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [search, setSearch] = useState("");
+  const [audienceStatus, setAudienceStatus] = useState("all");
+  const [audiencePayment, setAudiencePayment] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [liveStatus, setLiveStatus] = useState<LiveStatus>("connecting");
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [backendReady, setBackendReady] = useState(true);
   const [workingId, setWorkingId] = useState("");
   const [generated, setGenerated] = useState<GeneratedLink | null>(null);
+  const [individualMode, setIndividualMode] = useState<"saved" | "manual">(
+    "saved",
+  );
+  const [manualName, setManualName] = useState("");
+  const [manualPhone, setManualPhone] = useState("");
   const [editor, setEditor] = useState<SurveyRow | null>(null);
   const [saving, setSaving] = useState(false);
   const [channels, setChannels] = useState<ChannelStatus>({
@@ -162,6 +325,12 @@ const SurveyCenter = () => {
   );
   const [bulkConfirmed, setBulkConfirmed] = useState(false);
   const [bulkWorking, setBulkWorking] = useState(false);
+  const [bulkSearch, setBulkSearch] = useState("");
+  const [bulkStatus, setBulkStatus] = useState("all");
+  const [bulkPayment, setBulkPayment] = useState("all");
+  const [audienceImport, setAudienceImport] =
+    useState<AudienceImportSummary | null>(null);
+  const audienceFileRef = useRef<HTMLInputElement>(null);
   const [aiWorking, setAiWorking] = useState(false);
   const [aiDraft, setAiDraft] = useState<AiDraft | null>(null);
 
@@ -179,9 +348,12 @@ const SurveyCenter = () => {
     () => responses.filter((row) => row.survey_id === survey?.id),
     [responses, survey?.id],
   );
+  const bulkChannelsReady =
+    (!bulkChannels.includes("sms") || channels.sms) &&
+    (!bulkChannels.includes("email") || channels.email);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) setLoading(true);
     const [surveyResult, responseResult, audienceResult, campaignResult] =
       await Promise.all([
         supabase
@@ -193,17 +365,17 @@ const SurveyCenter = () => {
         supabase
           .from("feedback_responses")
           .select(
-            "id,survey_id,booking_id,answers,nps_score,overall_rating,source,submitted_at",
+            "id,survey_id,invitation_id,booking_id,answers,nps_score,overall_rating,source,submitted_at",
           )
           .order("submitted_at", { ascending: false })
           .limit(500),
         supabase.functions.invoke("feedback-survey", {
-          body: { action: "audience_preview", limit: 100 },
+          body: { action: "audience_preview", limit: 200 },
         }),
         supabase
           .from("feedback_campaigns")
           .select(
-            "id,name,channels,requested_count,sent_count,failed_count,skipped_count,status,created_at",
+            "id,name,channels,requested_count,sent_count,failed_count,skipped_count,status,created_at,audience_summary",
           )
           .order("created_at", { ascending: false })
           .limit(12),
@@ -219,6 +391,8 @@ const SurveyCenter = () => {
       setBackendReady(false);
       setSurveys(fallbackSurveys);
       setResponses([]);
+      setResponseCustomers({});
+      setInvitationRecipients({});
     } else {
       setBackendReady(true);
       const order = { quick: 0, detailed: 1, custom: 2 } as const;
@@ -230,16 +404,111 @@ const SurveyCenter = () => {
         }))
         .sort((a, b) => order[a.form_type] - order[b.form_type]);
       setSurveys(rows);
-      setResponses(responseResult.data ?? []);
+      const responseRows = (responseResult.data ?? []) as ResponseRow[];
+      setResponses(responseRows);
       setSelectedId((current) =>
         rows.some((row) => row.id === current) ? current : rows[0].id,
       );
+
+      const responseBookingIds = Array.from(
+        new Set(
+          responseRows
+            .map((row) => row.booking_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const bookingBatches = Array.from(
+        { length: Math.ceil(responseBookingIds.length / 100) },
+        (_, index) => responseBookingIds.slice(index * 100, index * 100 + 100),
+      );
+      const responseBookingResults = await Promise.all(
+        bookingBatches.map((ids) =>
+          supabase
+            .from("bookings")
+            .select("id,receiver_name,status")
+            .in("id", ids),
+        ),
+      );
+      const customers = responseBookingResults
+        .flatMap((result) => result.data ?? [])
+        .reduce<Record<string, ResponseCustomer>>((lookup, booking) => {
+          lookup[booking.id] = booking;
+          return lookup;
+        }, {});
+      setResponseCustomers(customers);
+
+      const manualInvitationIds = Array.from(
+        new Set(
+          responseRows
+            .filter((row) => !row.booking_id)
+            .map((row) => row.invitation_id)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      const invitationBatches = Array.from(
+        { length: Math.ceil(manualInvitationIds.length / 100) },
+        (_, index) => manualInvitationIds.slice(index * 100, index * 100 + 100),
+      );
+      const invitationResults = await Promise.all(
+        invitationBatches.map((ids) =>
+          supabase
+            .from("feedback_invitations")
+            .select("id,recipient_name")
+            .in("id", ids),
+        ),
+      );
+      const recipients = invitationResults
+        .flatMap((result) => (result.data ?? []) as InvitationRecipient[])
+        .reduce<Record<string, string>>((lookup, invitation) => {
+          if (invitation.recipient_name)
+            lookup[invitation.id] = invitation.recipient_name;
+          return lookup;
+        }, {});
+      setInvitationRecipients(recipients);
     }
-    setLoading(false);
+    setLastUpdatedAt(new Date());
+    if (showLoading) setLoading(false);
   }, []);
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (loading || !backendReady) return;
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing || document.visibilityState !== "visible") return;
+      refreshing = true;
+      await load(false);
+      refreshing = false;
+    };
+    const channel = supabase
+      .channel("feedback-response-dashboard")
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "feedback_responses",
+        },
+        () => void refresh(),
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") setLiveStatus("live");
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
+          setLiveStatus("polling");
+      });
+    const interval = window.setInterval(() => void refresh(), 30_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      void supabase.removeChannel(channel);
+    };
+  }, [backendReady, load, loading]);
 
   useEffect(() => {
     if (!backendReady || !survey?.id) return;
@@ -252,12 +521,31 @@ const SurveyCenter = () => {
       });
   }, [backendReady, survey?.id]);
 
+  const audienceCategories = useMemo(
+    () => ({
+      statuses: [
+        ...new Set(
+          bookings.map((booking) => String(booking.status || "Unspecified")),
+        ),
+      ].sort(),
+      payments: [
+        ...new Set(
+          bookings.map((booking) =>
+            String(booking.payment_status || "Unspecified"),
+          ),
+        ),
+      ].sort(),
+    }),
+    [bookings],
+  );
   const filteredBookings = useMemo(() => {
     const term = search.trim().toLowerCase();
     const eligible = bookings.filter(
-      (booking) => !/cancel|failed|refund/i.test(String(booking.status || "")),
+      (booking) =>
+        !/cancel|failed|refund/i.test(String(booking.status || "")) &&
+        bookingMatchesCategory(booking, audienceStatus, audiencePayment),
     );
-    if (!term) return eligible.slice(0, 8);
+    if (!term) return eligible.slice(0, 20);
     return eligible
       .filter(
         (booking) =>
@@ -266,8 +554,32 @@ const SurveyCenter = () => {
           booking.masked_phone.toLowerCase().includes(term) ||
           booking.masked_email.toLowerCase().includes(term),
       )
-      .slice(0, 12);
-  }, [bookings, search]);
+      .slice(0, 20);
+  }, [audiencePayment, audienceStatus, bookings, search]);
+  const bulkFilteredBookings = useMemo(() => {
+    const term = bulkSearch.trim().toLowerCase();
+    return bookings.filter(
+      (booking) =>
+        bookingMatchesCategory(booking, bulkStatus, bulkPayment) &&
+        (!term ||
+          booking.id.toLowerCase().includes(term) ||
+          booking.receiver_name.toLowerCase().includes(term)),
+    );
+  }, [bookings, bulkPayment, bulkSearch, bulkStatus]);
+  const bulkEligibleBookings = useMemo(
+    () =>
+      bulkFilteredBookings.filter((booking) =>
+        bookingSupportsChannels(booking, bulkChannels),
+      ),
+    [bulkChannels, bulkFilteredBookings],
+  );
+  const bulkSelectableIds = useMemo(
+    () => bulkEligibleBookings.slice(0, 25).map((booking) => booking.id),
+    [bulkEligibleBookings],
+  );
+  const allBulkSelectableSelected =
+    bulkSelectableIds.length > 0 &&
+    bulkSelectableIds.every((id) => bulkSelection.includes(id));
   const metrics = useMemo(() => {
     const nps = surveyResponses
       .map((row) => row.nps_score)
@@ -304,59 +616,127 @@ const SurveyCenter = () => {
     if (!survey) return;
     setWorkingId(`${booking.id}:${channel}`);
     setGenerated(null);
-    const { data, error } = await supabase.functions.invoke("feedback-survey", {
-      body: {
-        action:
-          channel === "sms"
-            ? "send_invite_sms"
-            : channel === "email"
-              ? "send_invite_email"
-              : "create_invite",
-        booking_id: booking.id,
-        survey_id: survey.id,
-        base_url: window.location.origin,
-      },
-    });
-    setWorkingId("");
-    if (data?.token && data?.url)
-      setGenerated({
-        url: data.url,
-        customer: data.customer?.first_name || booking.receiver_name,
-        orderReference:
-          data.customer?.order_reference || shortOrder(booking.id),
-        expiresAt: data.expires_at,
-        maskedPhone: data.customer?.masked_phone,
-        maskedEmail: data.customer?.masked_email,
-        sent: Boolean(data?.sms?.ok || data?.email?.ok),
-        channel: channel === "link" ? undefined : channel,
-      });
-    if (error || !data?.success) {
-      const reason =
-        data?.sms?.reason ||
-        data?.email?.reason ||
-        (data?.error === "booking_not_eligible"
-          ? "This order is not eligible for feedback"
-          : "The feedback invitation could not be completed");
-      toast.error(reason);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "feedback-survey",
+        {
+          body: {
+            action:
+              channel === "sms"
+                ? "send_invite_sms"
+                : channel === "email"
+                  ? "send_invite_email"
+                  : "create_invite",
+            booking_id: booking.id,
+            survey_id: survey.id,
+            base_url: window.location.origin,
+          },
+        },
+      );
+      const payload = await readFunctionPayload(data, error);
+      if (payload?.token && payload?.url)
+        setGenerated({
+          url: payload.url,
+          customer:
+            payload.customer?.display_name ||
+            payload.customer?.first_name ||
+            booking.receiver_name,
+          orderReference:
+            payload.customer?.order_reference || shortOrder(booking.id),
+          expiresAt: payload.expires_at,
+          maskedPhone: payload.customer?.masked_phone,
+          maskedEmail: payload.customer?.masked_email,
+          sent: Boolean(payload?.sms?.ok || payload?.email?.ok),
+          channel: channel === "link" ? undefined : channel,
+        });
+      if (error || !payload?.success) {
+        toast.error(invitationErrorCopy(payload));
+        return;
+      }
+      toast.success(
+        channel === "sms"
+          ? "Feedback SMS accepted by provider"
+          : channel === "email"
+            ? "Feedback email sent"
+            : "Secure customer link created",
+      );
+    } catch {
+      toast.error("Could not reach the feedback service. Please try again.");
+    } finally {
+      setWorkingId("");
+    }
+  };
+
+  const runManualInvitation = async (channel: "link" | "sms") => {
+    if (!survey) return;
+    const recipientName = manualName.trim().replace(/\s+/g, " ");
+    const recipientPhone = manualPhone.replace(/\D/g, "").slice(-10);
+    if (!recipientName || !/^\d{10}$/.test(recipientPhone)) {
+      toast.error("Enter a valid customer name and 10-digit mobile number");
       return;
     }
-    toast.success(
-      channel === "sms"
-        ? "Feedback SMS accepted by provider"
-        : channel === "email"
-          ? "Feedback email sent"
+    const workKey = `manual:${channel}`;
+    setWorkingId(workKey);
+    setGenerated(null);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "feedback-survey",
+        {
+          body: {
+            action:
+              channel === "sms"
+                ? "send_manual_invite_sms"
+                : "create_manual_invite",
+            recipient_name: recipientName,
+            recipient_phone: recipientPhone,
+            survey_id: survey.id,
+            base_url: window.location.origin,
+          },
+        },
+      );
+      const payload = await readFunctionPayload(data, error);
+      if (payload?.token && payload?.url) {
+        setGenerated({
+          url: payload.url,
+          customer:
+            payload.customer?.display_name ||
+            payload.customer?.first_name ||
+            recipientName,
+          orderReference: payload.customer?.order_reference || "MANUAL",
+          expiresAt: payload.expires_at,
+          maskedPhone: payload.customer?.masked_phone,
+          sent: Boolean(payload?.sms?.ok),
+          channel: channel === "sms" ? "sms" : undefined,
+        });
+      }
+      if (error || !payload?.success) {
+        toast.error(invitationErrorCopy(payload));
+        return;
+      }
+      toast.success(
+        channel === "sms"
+          ? "Feedback SMS accepted by provider"
           : "Secure customer link created",
-    );
+      );
+    } catch {
+      toast.error("Could not reach the feedback service. Please try again.");
+    } finally {
+      setWorkingId("");
+    }
   };
 
   const openBulkCampaign = () => {
     setBulkSelection([]);
-    setBulkChannels(channels.sms ? ["sms"] : channels.email ? ["email"] : []);
+    setBulkChannels(["sms"]);
     setCampaignName(
       `${survey.title} · ${new Date().toLocaleDateString("en-IN")}`,
     );
     setBulkPreview(null);
     setBulkConfirmed(false);
+    setBulkSearch("");
+    setBulkStatus("all");
+    setBulkPayment("all");
+    setAudienceImport(null);
     setAiDraft(null);
     setBulkOpen(true);
   };
@@ -370,6 +750,13 @@ const SurveyCenter = () => {
     );
     setBulkPreview(null);
     setBulkConfirmed(false);
+    setAudienceImport(null);
+  };
+  const toggleBulkFilteredSelection = () => {
+    setBulkSelection(allBulkSelectableSelected ? [] : bulkSelectableIds);
+    setBulkPreview(null);
+    setBulkConfirmed(false);
+    setAudienceImport(null);
   };
   const toggleBulkChannel = (channel: "sms" | "email") => {
     setBulkChannels((current) =>
@@ -379,6 +766,84 @@ const SurveyCenter = () => {
     );
     setBulkPreview(null);
     setBulkConfirmed(false);
+  };
+  const downloadAudienceTemplate = async () => {
+    const XLSX = await import("xlsx");
+    const workbook = XLSX.utils.book_new();
+    const instructions = XLSX.utils.aoa_to_sheet([
+      ["ViaSetu feedback SMS audience template"],
+      ["Use one order per row. Do not add phone numbers; ViaSetu resolves the saved delivery phone securely."],
+      ["Required column", "Order ID or Order Reference"],
+      ["Maximum campaign size", "25 orders"],
+      ["Accepted files", "CSV, XLS, XLSX"],
+    ]);
+    const audience = XLSX.utils.aoa_to_sheet([
+      ["Order ID", "Customer Name", "Order Status", "Payment Status"],
+    ]);
+    instructions["!cols"] = [{ wch: 38 }, { wch: 76 }];
+    audience["!cols"] = [
+      { wch: 42 },
+      { wch: 28 },
+      { wch: 20 },
+      { wch: 20 },
+    ];
+    XLSX.utils.book_append_sheet(workbook, instructions, "Instructions");
+    XLSX.utils.book_append_sheet(workbook, audience, "Audience");
+    XLSX.writeFile(workbook, "viasetu-feedback-sms-audience.xlsx");
+  };
+  const importAudienceFile = async (file?: File) => {
+    if (!file) return;
+    if (!/\.(csv|xls|xlsx)$/i.test(file.name)) {
+      toast.error("Choose a CSV, XLS or XLSX audience file");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Audience file must be 5 MB or smaller");
+      return;
+    }
+    try {
+      const XLSX = await import("xlsx");
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const audienceSheet =
+        workbook.Sheets.Audience || workbook.Sheets[workbook.SheetNames[0]];
+      if (!audienceSheet) throw new Error("The workbook has no readable sheet");
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+        audienceSheet,
+        { defval: "", raw: false },
+      );
+      if (rows.length > 500)
+        throw new Error("Keep the audience file to 500 rows or fewer");
+      const result = parseFeedbackAudienceRows(
+        rows,
+        bookings.map((booking) => booking.id),
+      );
+      const selected = result.bookingIds.slice(0, 25);
+      setBulkSelection(selected);
+      setAudienceImport({
+        fileName: file.name,
+        rows: result.rowCount,
+        matched: result.bookingIds.length,
+        selected: selected.length,
+        duplicates: result.duplicateRows,
+        invalidReferences: result.invalidReferences,
+      });
+      setBulkPreview(null);
+      setBulkConfirmed(false);
+      if (!selected.length) {
+        toast.error("No valid order reference was found in this file");
+        return;
+      }
+      toast.success(
+        `${selected.length} order${selected.length === 1 ? "" : "s"} selected for server verification`,
+      );
+    } catch (error) {
+      setAudienceImport(null);
+      toast.error(
+        error instanceof Error ? error.message : "Could not read audience file",
+      );
+    } finally {
+      if (audienceFileRef.current) audienceFileRef.current.value = "";
+    }
   };
   const previewBulkCampaign = async () => {
     if (!bulkSelection.length || !bulkChannels.length)
@@ -392,6 +857,11 @@ const SurveyCenter = () => {
         booking_ids: bulkSelection,
         channels: bulkChannels,
         campaign_name: campaignName,
+        audience_filter: {
+          status: bulkStatus,
+          payment_status: bulkPayment,
+          source: audienceImport ? "spreadsheet" : "dashboard",
+        },
         base_url: window.location.origin,
       },
     });
@@ -423,6 +893,11 @@ const SurveyCenter = () => {
         booking_ids: bulkSelection,
         channels: bulkChannels,
         campaign_name: campaignName,
+        audience_filter: {
+          status: bulkStatus,
+          payment_status: bulkPayment,
+          source: audienceImport ? "spreadsheet" : "dashboard",
+        },
         base_url: window.location.origin,
       },
     });
@@ -510,8 +985,7 @@ const SurveyCenter = () => {
       estimated_minutes: 3,
       question_count: 1,
       questions: [emptyQuestion(1)],
-      sms_template:
-        "Thank you for choosing ViaSetu! How was your recent order experience? Share your feedback here: {#var#}",
+      sms_template: approvedFeedbackSmsTemplate,
       dlt_template_id: null,
       email_subject: "Tell us about your ViaSetu order",
       email_template:
@@ -629,40 +1103,9 @@ const SurveyCenter = () => {
         : current,
     );
 
-  const exportCsv = () => {
-    if (!surveyResponses.length) return toast.info("No responses to export");
-    const escape = (value: unknown) =>
-      `"${String(value ?? "").replace(/"/g, '""')}"`;
-    const csv = [
-      "response_id,form,order_reference,submitted_at,source,nps_score,overall_rating,answers",
-      ...surveyResponses.map((row) =>
-        [
-          row.id,
-          survey.title,
-          shortOrder(row.booking_id),
-          row.submitted_at,
-          row.source,
-          row.nps_score,
-          row.overall_rating,
-          JSON.stringify(row.answers),
-        ]
-          .map(escape)
-          .join(","),
-      ),
-    ].join("\n");
-    const url = URL.createObjectURL(
-      new Blob([csv], { type: "text/csv;charset=utf-8" }),
-    );
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${survey.slug}-responses.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
-
   if (!survey) return null;
   return (
-    <div className="space-y-6 pt-2 text-[#102b3f]">
+    <div className="w-full min-w-0 max-w-full space-y-6 pt-2 text-[#102b3f]">
       {!backendReady && (
         <div className="border border-[#e2b65a] bg-[#fff8e7] p-4 text-sm text-[#624a16]">
           <p className="font-bold">
@@ -893,52 +1336,176 @@ const SurveyCenter = () => {
         </div>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,.7fr)]">
-        <div className="border border-[#d8e4e4] bg-white">
+      <section className="grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,.7fr)]">
+        <div className="min-w-0 border border-[#d8e4e4] bg-white">
           <div className="border-b border-[#e1eaea] p-5 sm:p-6">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
               <div>
-                <h3 className="text-lg font-bold">Customer invitations</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-lg font-bold">SMS campaign dashboard</h3>
+                  <span className="bg-[#e9f5f4] px-2 py-1 text-[11px] font-bold text-[#117b78]">
+                    {survey.title}
+                  </span>
+                </div>
                 <p className="mt-1 max-w-2xl text-sm text-[#667a7f]">
-                  Create one secure link, send it to the delivery phone by SMS,
-                  or use the order account email.
+                  Send one feedback SMS, or build a category-based campaign. Each
+                  customer receives a secure link for this selected form.
                 </p>
               </div>
               <button
                 onClick={openBulkCampaign}
-                disabled={!backendReady || (!channels.sms && !channels.email)}
+                disabled={!backendReady}
                 className="inline-flex min-h-10 items-center justify-center gap-2 bg-[#102b3f] px-4 text-sm font-bold text-white disabled:opacity-50"
               >
                 <Users className="h-4 w-4" />
-                Bulk campaign
+                Build bulk campaign
               </button>
             </div>
-            <label className="relative mt-4 block">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-[#7e9195]" />
-              <input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search by customer, masked contact or order ID"
-                className="min-h-10 w-full border border-[#cbd9da] pl-10 pr-3 text-sm outline-none focus:border-[#168e8b] focus:ring-4 focus:ring-[#168e8b]/10"
-              />
-            </label>
-          </div>
-          <div className="divide-y divide-[#e8eeee]">
-            {filteredBookings.map((booking) => (
-              <div
-                key={booking.id}
-                className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:px-6"
+            <div
+              className="mt-5 inline-flex border border-[#b9cccd] bg-white p-1"
+              aria-label="Individual invitation recipient type"
+            >
+              <button
+                type="button"
+                onClick={() => setIndividualMode("saved")}
+                className={`min-h-9 px-4 text-sm font-bold ${individualMode === "saved" ? "bg-[#102b3f] text-white" : "text-[#52686f]"}`}
               >
+                Saved order
+              </button>
+              <button
+                type="button"
+                onClick={() => setIndividualMode("manual")}
+                className={`min-h-9 px-4 text-sm font-bold ${individualMode === "manual" ? "bg-[#102b3f] text-white" : "text-[#52686f]"}`}
+              >
+                Custom name &amp; number
+              </button>
+            </div>
+            {individualMode === "saved" ? (
+              <>
+                <label className="relative mt-4 block">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-[#7e9195]" />
+                  <input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search by customer, masked contact or order ID"
+                    className="min-h-10 w-full border border-[#cbd9da] pl-10 pr-3 text-sm outline-none focus:border-[#168e8b] focus:ring-4 focus:ring-[#168e8b]/10"
+                  />
+                </label>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="flex min-h-10 items-center gap-2 border border-[#cbd9da] bg-white px-3 text-xs font-semibold text-[#52686f]">
+                    <Filter className="h-4 w-4 text-[#168e8b]" />
+                    <span className="sr-only">Order status category</span>
+                    <select
+                      value={audienceStatus}
+                      onChange={(event) => setAudienceStatus(event.target.value)}
+                      className="min-w-0 flex-1 bg-transparent outline-none"
+                    >
+                      <option value="all">All order statuses</option>
+                      {audienceCategories.statuses.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex min-h-10 items-center gap-2 border border-[#cbd9da] bg-white px-3 text-xs font-semibold text-[#52686f]">
+                    <Filter className="h-4 w-4 text-[#168e8b]" />
+                    <span className="sr-only">Payment status category</span>
+                    <select
+                      value={audiencePayment}
+                      onChange={(event) => setAudiencePayment(event.target.value)}
+                      className="min-w-0 flex-1 bg-transparent outline-none"
+                    >
+                      <option value="all">All payment statuses</option>
+                      {audienceCategories.payments.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </>
+            ) : (
+              <div className="mt-4 border border-[#cbd9da] bg-[#f8fbfb] p-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-[#52686f]">
+                    Customer name
+                    <input
+                      value={manualName}
+                      onChange={(event) => setManualName(event.target.value)}
+                      maxLength={120}
+                      autoComplete="name"
+                      placeholder="Enter full name"
+                      className="mt-1 min-h-11 w-full border border-[#b9cccd] bg-white px-3 text-sm font-normal text-[#102b3f] outline-none focus:border-[#168e8b] focus:ring-4 focus:ring-[#168e8b]/10"
+                    />
+                  </label>
+                  <label className="text-xs font-bold text-[#52686f]">
+                    Mobile number
+                    <input
+                      value={manualPhone}
+                      onChange={(event) => setManualPhone(event.target.value)}
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      maxLength={16}
+                      placeholder="10-digit mobile number"
+                      className="mt-1 min-h-11 w-full border border-[#b9cccd] bg-white px-3 text-sm font-normal text-[#102b3f] outline-none focus:border-[#168e8b] focus:ring-4 focus:ring-[#168e8b]/10"
+                    />
+                  </label>
+                </div>
+                <p className="mt-3 text-xs leading-5 text-[#65797e]">
+                  The raw number is used only for delivery. Feedback records
+                  retain the name and a masked number.
+                </p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void runManualInvitation("link")}
+                    disabled={!backendReady || Boolean(workingId)}
+                    className="inline-flex min-h-10 items-center gap-2 border border-[#168e8b] bg-white px-4 text-sm font-bold text-[#117b78] disabled:opacity-50"
+                  >
+                    <Link2 className="h-4 w-4" />
+                    {workingId === "manual:link"
+                      ? "Creating..."
+                      : "Create secure link"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void runManualInvitation("sms")}
+                    disabled={
+                      !backendReady || !channels.sms || Boolean(workingId)
+                    }
+                    title={
+                      !channels.sms
+                        ? "Configure Fast2SMS and the approved DLT template first"
+                        : "Send feedback SMS"
+                    }
+                    className="inline-flex min-h-10 items-center gap-2 bg-[#168e8b] px-4 text-sm font-bold text-white disabled:opacity-50"
+                  >
+                    <Smartphone className="h-4 w-4" />
+                    {workingId === "manual:sms" ? "Sending..." : "Send SMS"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          {individualMode === "saved" && (
+            <div className="divide-y divide-[#e8eeee]">
+              {filteredBookings.map((booking) => (
+                <div
+                  key={booking.id}
+                  className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:px-6"
+                >
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-bold">{booking.receiver_name}</p>
                     <span className="inline-flex items-center gap-1 bg-[#f1f6f6] px-2 py-1 text-xs text-[#52686f]">
                       <Smartphone className="h-3 w-3" />
-                      {booking.masked_phone}
+                      {formatMaskedContact(booking.masked_phone)}
                     </span>
                     <span className="inline-flex items-center gap-1 bg-[#f1f6f6] px-2 py-1 text-xs text-[#52686f]">
                       <Mail className="h-3 w-3" />
-                      {booking.masked_email}
+                      {formatMaskedContact(booking.masked_email)}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-[#718287]">
@@ -968,7 +1535,9 @@ const SurveyCenter = () => {
                     }
                     title={
                       !channels.sms
-                        ? "Configure the approved DLT SMS channel first"
+                        ? !channels.sms_provider
+                          ? "Configure the Fast2SMS provider secrets first"
+                          : "Add the approved feedback DLT template ID first"
                         : !booking.has_sms
                           ? "This order has no valid delivery phone"
                           : "Send feedback SMS"
@@ -1003,16 +1572,17 @@ const SurveyCenter = () => {
                       : "Send email"}
                   </button>
                 </div>
-              </div>
-            ))}
-            {!loading && !filteredBookings.length && (
-              <p className="p-8 text-center text-sm text-[#718287]">
-                No eligible order matches this search.
-              </p>
-            )}
-          </div>
+                </div>
+              ))}
+              {!loading && !filteredBookings.length && (
+                <p className="p-8 text-center text-sm text-[#718287]">
+                  No eligible order matches this search.
+                </p>
+              )}
+            </div>
+          )}
         </div>
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div
             className={`border p-5 ${generated ? "border-[#8bc9c6] bg-[#eff9f8]" : "border-[#d8e4e4] bg-white"}`}
           >
@@ -1035,9 +1605,16 @@ const SurveyCenter = () => {
             {generated ? (
               <>
                 <p className="mt-3 text-sm text-[#405b61]">
-                  {generated.customer} · Order #{generated.orderReference}
-                  {generated.maskedPhone ? ` · ${generated.maskedPhone}` : ""}
-                  {generated.maskedEmail ? ` · ${generated.maskedEmail}` : ""}
+                  {generated.customer} ·{" "}
+                  {generated.orderReference === "MANUAL"
+                    ? "Custom recipient"
+                    : `Order #${generated.orderReference}`}
+                  {generated.maskedPhone
+                    ? ` · ${formatMaskedContact(generated.maskedPhone)}`
+                    : ""}
+                  {generated.maskedEmail
+                    ? ` · ${formatMaskedContact(generated.maskedEmail)}`
+                    : ""}
                 </p>
                 <p className="mt-3 break-all border border-[#c9dedd] bg-white p-3 text-xs leading-5 text-[#52686f]">
                   {generated.url}
@@ -1063,7 +1640,7 @@ const SurveyCenter = () => {
           </div>
           <div className="border border-[#d8e4e4] bg-white p-5">
             <div className="flex items-center justify-between gap-3">
-              <h3 className="font-bold">Approved DLT SMS</h3>
+              <h3 className="font-bold">SMS module · Approved DLT</h3>
               <button
                 onClick={() =>
                   generated &&
@@ -1084,13 +1661,48 @@ const SurveyCenter = () => {
                 generated?.url || "[secure customer link]",
               )}
             </p>
+            <p className="mt-3 border-t border-[#dce7e7] pt-3 text-xs leading-5 text-[#65797e]">
+              Selected form: <strong>{survey.title}</strong>. The SMS variable is
+              replaced with a unique, single-use link under{" "}
+              <code>/feedback/{survey.slug}</code> for each customer.
+            </p>
+            <dl className="mt-4 grid grid-cols-2 border border-[#dce7e7] text-xs sm:grid-cols-4">
+              <div className="border-b border-r border-[#dce7e7] p-3 sm:border-b-0">
+                <dt className="text-[#718287]">Message ID</dt>
+                <dd className="mt-1 font-bold text-[#102b3f]">
+                  {feedbackSmsRegistration.messageId}
+                </dd>
+              </div>
+              <div className="border-b border-[#dce7e7] p-3 sm:border-b-0 sm:border-r">
+                <dt className="text-[#718287]">Sender ID</dt>
+                <dd className="mt-1 font-bold text-[#102b3f]">
+                  {feedbackSmsRegistration.senderId}
+                </dd>
+              </div>
+              <div className="border-r border-[#dce7e7] p-3">
+                <dt className="text-[#718287]">Entity ID</dt>
+                <dd className="mt-1 break-all font-bold text-[#102b3f]">
+                  {feedbackSmsRegistration.entityId}
+                </dd>
+              </div>
+              <div className="p-3">
+                <dt className="text-[#718287]">DLT Template ID</dt>
+                <dd className="mt-1 font-bold text-[#102b3f]">
+                  {survey.dlt_template_id || "Awaiting exact ID"}
+                </dd>
+              </div>
+            </dl>
             <div
-              className={`mt-4 p-3 text-xs ${survey.dlt_template_id ? "bg-[#eaf7f4] text-[#256159]" : "bg-[#fff7e3] text-[#6b5319]"}`}
+              className={`mt-4 p-3 text-xs ${channels.sms ? "bg-[#eaf7f4] text-[#256159]" : "bg-[#fff7e3] text-[#6b5319]"}`}
             >
               <Settings2 className="mr-2 inline h-4 w-4" />
-              {survey.dlt_template_id
-                ? `DLT template configured: ${survey.dlt_template_id}`
-                : "Add your approved DLT template ID in Edit form & SMS before sending."}
+              {channels.sms
+                ? survey.dlt_template_id
+                  ? `DLT template configured: ${survey.dlt_template_id}`
+                  : `DLT template loaded from ${feedbackDltEnvName(survey.slug)}.`
+                : !channels.sms_provider
+                  ? "SMS workflow is ready. Add the Fast2SMS provider secrets to the Edge Function environment before sending."
+                  : `SMS workflow is ready. Add the approved DLT template ID in Edit form & messages, or set ${feedbackDltEnvName(survey.slug)} for local functions.`}
             </div>
           </div>
           <div className="border border-[#d8e4e4] bg-white p-5">
@@ -1163,6 +1775,11 @@ const SurveyCenter = () => {
                     <p className="mt-1 text-xs text-[#718287]">
                       {new Date(campaign.created_at).toLocaleString("en-IN")}
                     </p>
+                    {campaignAudienceLabel(campaign.audience_summary) && (
+                      <p className="mt-1 text-xs font-semibold capitalize text-[#117b78]">
+                        Category: {campaignAudienceLabel(campaign.audience_summary)}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3 capitalize">
                     {campaign.channels.join(" + ")}
@@ -1193,64 +1810,198 @@ const SurveyCenter = () => {
       </section>
 
       <section className="border border-[#d8e4e4] bg-white">
-        <div className="flex items-center justify-between border-b border-[#e1eaea] p-5 sm:px-6">
+        <div className="flex flex-col justify-between gap-3 border-b border-[#e1eaea] p-5 sm:flex-row sm:items-center sm:px-6">
           <div>
-            <h3 className="font-bold">Recent responses</h3>
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="font-bold">Response dashboard</h3>
+              <span className="bg-[#e9f5f4] px-2.5 py-1 text-xs font-bold text-[#117b78]">
+                {surveyResponses.length} response
+                {surveyResponses.length === 1 ? "" : "s"}
+              </span>
+            </div>
             <p className="mt-1 text-xs text-[#718287]">
-              Showing responses for {survey.title}
+              {survey.title} · Expand a response to see every selected answer.
             </p>
           </div>
-          <button
-            onClick={exportCsv}
-            className="inline-flex min-h-10 items-center gap-2 border border-[#c5d4d5] px-4 text-sm font-semibold"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </button>
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#52686f]">
+            <span
+              className={`inline-flex items-center gap-2 px-2.5 py-1 ${
+                liveStatus === "live"
+                  ? "bg-[#eaf7f4] text-[#256159]"
+                  : "bg-[#fff7e3] text-[#6b5319]"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  liveStatus === "live" ? "bg-[#32a56f]" : "bg-[#d39a28]"
+                }`}
+              />
+              {liveStatus === "live" ? "Live responses" : "Auto refresh · 30 sec"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load(false)}
+              className="inline-flex min-h-8 items-center gap-1.5 border border-[#c9d8d9] px-2.5 text-[#117b78]"
+              title={
+                lastUpdatedAt
+                  ? `Last updated ${lastUpdatedAt.toLocaleTimeString("en-IN")}`
+                  : "Refresh responses"
+              }
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-sm">
-            <thead className="bg-[#f5f8f8] text-xs text-[#61767b]">
-              <tr>
-                <th className="px-6 py-3">Order</th>
-                <th className="px-4 py-3">Submitted</th>
-                <th className="px-4 py-3">Source</th>
-                <th className="px-4 py-3">NPS</th>
-                <th className="px-4 py-3">Rating</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e7eeee]">
-              {surveyResponses.slice(0, 20).map((row) => (
-                <tr key={row.id}>
-                  <td className="px-6 py-3 font-semibold">
-                    {row.booking_id
-                      ? `#${shortOrder(row.booking_id)}`
-                      : "Shared link"}
-                  </td>
-                  <td className="px-4 py-3 text-[#65797e]">
-                    {new Date(row.submitted_at).toLocaleString("en-IN")}
-                  </td>
-                  <td className="px-4 py-3 capitalize">{row.source}</td>
-                  <td className="px-4 py-3 font-bold">
-                    {row.nps_score ?? "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    {row.overall_rating ? `${row.overall_rating}/5` : "—"}
-                  </td>
-                </tr>
-              ))}
-              {!surveyResponses.length && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    className="px-6 py-10 text-center text-[#718287]"
-                  >
-                    No customer has submitted this form yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+        <div className="divide-y divide-[#e1eaea]">
+          {surveyResponses.map((row) => {
+            const answers = answerRecord(row.answers);
+            const knownKeys = new Set(
+              survey.questions.flatMap((question) =>
+                question.otherAnswerKey
+                  ? [question.id, question.otherAnswerKey]
+                  : [question.id],
+              ),
+            );
+            const extraAnswers = Object.entries(answers).filter(
+              ([key]) => !knownKeys.has(key),
+            );
+            const customer = row.booking_id
+              ? responseCustomers[row.booking_id]
+              : undefined;
+            const submittedName = responseAnswerName(answers, survey.questions);
+            const invitedName = row.invitation_id
+              ? invitationRecipients[row.invitation_id]
+              : undefined;
+            const customerName = row.booking_id
+              ? customer?.receiver_name || "Customer name unavailable"
+              : invitedName || submittedName || "Anonymous shared response";
+
+            return (
+              <details key={row.id} className="group bg-white open:bg-[#fbfdfd]">
+                <summary className="grid cursor-pointer list-none gap-4 p-5 transition-colors hover:bg-[#f5f9f9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#168e8b] sm:px-6 lg:grid-cols-[minmax(220px,1.35fr)_minmax(160px,.8fr)_100px_100px_40px] lg:items-center [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-[#102b3f]">
+                      {customerName}
+                    </p>
+                    <p className="mt-1 text-xs text-[#65797e]">
+                      {row.booking_id
+                        ? `Order #${shortOrder(row.booking_id)}`
+                        : row.invitation_id
+                          ? "Custom recipient invitation"
+                          : "Submitted through shared link"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-[#405b61]">
+                      {new Date(row.submitted_at).toLocaleDateString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                    <p className="mt-1 text-xs text-[#718287]">
+                      {new Date(row.submitted_at).toLocaleTimeString("en-IN", {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}{" "}
+                      · <span className="capitalize">{row.source}</span>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#718287]">NPS</p>
+                    <p className="mt-1 text-lg font-bold text-[#102b3f]">
+                      {row.nps_score ?? "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#718287]">
+                      Rating
+                    </p>
+                    <p className="mt-1 text-lg font-bold text-[#102b3f]">
+                      {row.overall_rating ? `${row.overall_rating}/5` : "—"}
+                    </p>
+                  </div>
+                  <span className="grid h-9 w-9 place-items-center border border-[#c9d8d9] text-[#117b78] transition-transform group-open:rotate-180">
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </summary>
+
+                <div className="border-t border-[#dfe9e9] bg-[#f6faf9] px-5 py-6 sm:px-6">
+                  <div className="mb-5 flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[.16em] text-[#168e8b]">
+                        Question-by-question answers
+                      </p>
+                      <p className="mt-1 text-sm text-[#52686f]">
+                        Response ID {row.id} · {survey.questions.length} form questions
+                      </p>
+                    </div>
+                    {customer?.status && (
+                      <p className="text-xs text-[#718287]">
+                        Order status:{" "}
+                        <span className="font-semibold capitalize">{customer.status}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-px overflow-hidden border border-[#d8e4e4] bg-[#d8e4e4] md:grid-cols-2">
+                    {survey.questions.map((question, index) => {
+                      const otherAnswer = question.otherAnswerKey
+                        ? answers[question.otherAnswerKey]
+                        : undefined;
+                      return (
+                        <div key={question.id} className="bg-white p-4 sm:p-5">
+                          <div className="flex items-start gap-3">
+                            <span className="grid h-7 w-7 shrink-0 place-items-center bg-[#102b3f] text-xs font-bold text-white">
+                              {index + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold capitalize text-[#168e8b]">
+                                {question.section}
+                              </p>
+                              <p className="mt-1 text-sm font-semibold leading-5 text-[#102b3f]">
+                                {question.title}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-4 border-l-2 border-[#55b7b2] pl-3">
+                            <p className="text-sm leading-6 text-[#405b61]">
+                              {answerText(answers[question.id])}
+                            </p>
+                            {otherAnswer !== undefined &&
+                              answerText(otherAnswer) !== "Not answered" && (
+                                <p className="mt-2 text-xs leading-5 text-[#65797e]">
+                                  Other detail: {answerText(otherAnswer)}
+                                </p>
+                              )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {extraAnswers.map(([key, answer]) => (
+                      <div key={key} className="bg-white p-4 sm:p-5">
+                        <p className="text-xs font-semibold text-[#168e8b]">
+                          Saved field
+                        </p>
+                        <p className="mt-1 text-sm font-semibold text-[#102b3f]">
+                          {humanizeAnswerKey(key)}
+                        </p>
+                        <p className="mt-3 border-l-2 border-[#55b7b2] pl-3 text-sm leading-6 text-[#405b61]">
+                          {answerText(answer)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </details>
+            );
+          })}
+          {!surveyResponses.length && (
+            <div className="px-6 py-12 text-center text-sm text-[#718287]">
+              No customer has submitted this form yet.
+            </div>
+          )}
         </div>
       </section>
 
@@ -1289,8 +2040,7 @@ const SurveyCenter = () => {
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <button
                     onClick={() => toggleBulkChannel("sms")}
-                    disabled={!channels.sms}
-                    className={`flex min-h-20 items-center gap-3 border p-4 text-left disabled:opacity-45 ${
+                    className={`flex min-h-20 items-center gap-3 border p-4 text-left ${
                       bulkChannels.includes("sms")
                         ? "border-[#168e8b] bg-[#eff9f8]"
                         : "border-[#d8e4e4]"
@@ -1300,7 +2050,9 @@ const SurveyCenter = () => {
                     <span>
                       <span className="block font-bold">DLT SMS</span>
                       <span className="mt-1 block text-xs text-[#65797e]">
-                        Saved delivery phone
+                        {channels.sms
+                          ? "Ready · saved delivery phone"
+                          : "Plan now · template ID required to send"}
                       </span>
                     </span>
                   </button>
@@ -1323,51 +2075,159 @@ const SurveyCenter = () => {
                   </button>
                 </div>
 
-                <div className="mt-7 flex flex-wrap items-end justify-between gap-3">
+                <div className="mt-7">
+                  <h3 className="font-bold">2. Choose audience category</h3>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                    <label className="relative block sm:col-span-3">
+                      <Search className="absolute left-3 top-3 h-4 w-4 text-[#7e9195]" />
+                      <input
+                        value={bulkSearch}
+                        onChange={(event) => setBulkSearch(event.target.value)}
+                        placeholder="Search customer or order ID"
+                        className="min-h-10 w-full border border-[#cbd9da] pl-10 pr-3 text-sm outline-none focus:border-[#168e8b]"
+                      />
+                    </label>
+                    <label className="border border-[#cbd9da] bg-white px-3 py-2 text-xs font-semibold text-[#52686f]">
+                      Order status
+                      <select
+                        value={bulkStatus}
+                        onChange={(event) => {
+                          setBulkStatus(event.target.value);
+                          setBulkPreview(null);
+                          setBulkConfirmed(false);
+                        }}
+                        className="mt-1 block w-full bg-transparent text-sm text-[#102b3f] outline-none"
+                      >
+                        <option value="all">All statuses</option>
+                        {audienceCategories.statuses.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="border border-[#cbd9da] bg-white px-3 py-2 text-xs font-semibold text-[#52686f]">
+                      Payment status
+                      <select
+                        value={bulkPayment}
+                        onChange={(event) => {
+                          setBulkPayment(event.target.value);
+                          setBulkPreview(null);
+                          setBulkConfirmed(false);
+                        }}
+                        className="mt-1 block w-full bg-transparent text-sm text-[#102b3f] outline-none"
+                      >
+                        <option value="all">All payment statuses</option>
+                        {audienceCategories.payments.map((status) => (
+                          <option key={status} value={status}>
+                            {status}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => audienceFileRef.current?.click()}
+                      className="inline-flex min-h-14 items-center justify-center gap-2 border border-[#168e8b] bg-[#eff9f8] px-3 text-sm font-bold text-[#117b78]"
+                    >
+                      <Upload className="h-4 w-4" />
+                      Import Excel
+                    </button>
+                    <input
+                      ref={audienceFileRef}
+                      type="file"
+                      accept=".csv,.xls,.xlsx"
+                      className="hidden"
+                      onChange={(event) =>
+                        void importAudienceFile(event.target.files?.[0])
+                      }
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#65797e]">
+                    <span>
+                      Excel header: <strong>Order ID</strong> or{" "}
+                      <strong>Order Reference</strong>. Maximum 25 selected.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void downloadAudienceTemplate()}
+                      className="inline-flex items-center gap-1 font-bold text-[#117b78] underline"
+                    >
+                      <FileSpreadsheet className="h-4 w-4" />
+                      Download readable template
+                    </button>
+                  </div>
+                  {audienceImport && (
+                    <div className="mt-3 border border-[#b8dcda] bg-[#eff9f8] p-3 text-xs leading-5 text-[#315b60]">
+                      <p className="font-bold text-[#102b3f]">
+                        {audienceImport.fileName}: {audienceImport.selected} selected
+                      </p>
+                      <p>
+                        {audienceImport.rows} rows · {audienceImport.matched} matched ·{" "}
+                        {audienceImport.duplicates} duplicate
+                        {audienceImport.duplicates === 1 ? "" : "s"}
+                      </p>
+                      {audienceImport.invalidReferences.length > 0 && (
+                        <p className="mt-1 text-[#8a4f25]">
+                          Unmatched: {audienceImport.invalidReferences.join(", ")}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-7">
                   <div>
-                    <h3 className="font-bold">2. Select customers</h3>
+                    <h3 className="font-bold">3. Select customers</h3>
                     <p className="mt-1 text-xs text-[#718287]">
-                      {bulkSelection.length}/25 selected
+                      {bulkSelection.length}/25 selected · {bulkFilteredBookings.length} in current category
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-[#bfd0d1] bg-[#f7fbfb] px-4 py-3">
+                    <label className="flex min-w-0 cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={allBulkSelectableSelected}
+                        disabled={!bulkSelectableIds.length}
+                        onChange={toggleBulkFilteredSelection}
+                        className="mt-0.5 h-4 w-4 accent-[#168e8b]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-bold text-[#102b3f]">
+                          {allBulkSelectableSelected
+                            ? "All eligible customers selected"
+                            : bulkEligibleBookings.length > 25
+                              ? "Select first 25 eligible customers"
+                              : `Select all ${bulkSelectableIds.length} eligible customer${bulkSelectableIds.length === 1 ? "" : "s"}`}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-[#65797e]">
+                          {bulkEligibleBookings.length > 25
+                            ? `${bulkEligibleBookings.length} match this category; campaign limit is 25.`
+                            : "Selection follows the current search, category and delivery channel."}
+                        </span>
+                      </span>
+                    </label>
                     <button
-                      onClick={() => {
-                        const selected = bookings
-                          .filter(
-                            (booking) =>
-                              (bulkChannels.includes("sms") &&
-                                booking.has_sms) ||
-                              (bulkChannels.includes("email") &&
-                                booking.has_email),
-                          )
-                          .slice(0, 25)
-                          .map((booking) => booking.id);
-                        setBulkSelection(selected);
-                        setBulkPreview(null);
-                        setBulkConfirmed(false);
-                      }}
-                      className="min-h-9 border border-[#bfd0d1] px-3 text-xs font-bold"
-                    >
-                      Select ready
-                    </button>
-                    <button
+                      type="button"
                       onClick={() => {
                         setBulkSelection([]);
+                        setAudienceImport(null);
                         setBulkPreview(null);
                         setBulkConfirmed(false);
                       }}
-                      className="min-h-9 border border-[#bfd0d1] px-3 text-xs font-bold"
+                      disabled={!bulkSelection.length}
+                      className="min-h-9 shrink-0 border border-[#bfd0d1] bg-white px-3 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      Clear
+                      Clear selection
                     </button>
                   </div>
                 </div>
                 <div className="mt-3 max-h-[430px] divide-y divide-[#e7eeee] overflow-y-auto border border-[#d8e4e4]">
-                  {bookings.map((booking) => {
-                    const channelReady =
-                      (bulkChannels.includes("sms") && booking.has_sms) ||
-                      (bulkChannels.includes("email") && booking.has_email);
+                  {bulkFilteredBookings.map((booking) => {
+                    const channelReady = bookingSupportsChannels(
+                      booking,
+                      bulkChannels,
+                    );
                     return (
                       <label
                         key={booking.id}
@@ -1388,13 +2248,24 @@ const SurveyCenter = () => {
                           </span>
                           <span className="mt-1 flex flex-wrap gap-x-3 text-xs text-[#65797e]">
                             <span>#{shortOrder(booking.id)}</span>
-                            <span>{booking.masked_phone}</span>
-                            <span>{booking.masked_email}</span>
+                            <span className="capitalize">
+                              {booking.status || "Unspecified"}
+                            </span>
+                            <span className="capitalize">
+                              {booking.payment_status || "Unspecified payment"}
+                            </span>
+                            <span>{formatMaskedContact(booking.masked_phone)}</span>
+                            <span>{formatMaskedContact(booking.masked_email)}</span>
                           </span>
                         </span>
                       </label>
                     );
                   })}
+                  {!bulkFilteredBookings.length && (
+                    <p className="p-6 text-center text-sm text-[#718287]">
+                      No eligible customer matches this category.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1487,6 +2358,13 @@ const SurveyCenter = () => {
                       />
                       Send real messages to these saved customer contacts.
                     </label>
+                    {!bulkChannelsReady && (
+                      <p className="mt-3 bg-[#fff7e3] p-3 text-xs leading-5 text-[#6b5319]">
+                        Audience review is complete. Actual sending unlocks after
+                        the selected channel configuration and approved DLT
+                        template ID are available.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="border border-[#d8e4e4] bg-white p-4 text-xs leading-5 text-[#65797e]">
@@ -1511,10 +2389,16 @@ const SurveyCenter = () => {
                 ) : (
                   <button
                     onClick={() => void sendBulkCampaign()}
-                    disabled={bulkWorking || !bulkConfirmed}
+                    disabled={
+                      bulkWorking || !bulkConfirmed || !bulkChannelsReady
+                    }
                     className="min-h-12 w-full bg-[#102b3f] px-4 font-bold text-white disabled:opacity-50"
                   >
-                    {bulkWorking ? "Sending…" : "Send campaign"}
+                    {bulkWorking
+                      ? "Sending…"
+                      : bulkChannelsReady
+                        ? "Send campaign"
+                        : "Waiting for SMS setup"}
                   </button>
                 )}
               </aside>
@@ -1774,10 +2658,30 @@ const SurveyCenter = () => {
                   </label>
                 </div>
                 <div className="border border-[#d8e4e4] p-4">
-                  <h3 className="font-bold">DLT SMS</h3>
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-bold">DLT SMS</h3>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditor({
+                          ...editor,
+                          sms_template: approvedFeedbackSmsTemplate,
+                        })
+                      }
+                      className="text-xs font-bold text-[#117b78]"
+                    >
+                      Use approved copy
+                    </button>
+                  </div>
                   <p className="mt-1 text-xs leading-5 text-[#718287]">
                     Paste the exact approved template ID. Keep{" "}
                     <code>{"{#var#}"}</code> where the secure link belongs.
+                  </p>
+                  <p className="mt-3 border border-[#dce7e7] bg-[#f7faf9] p-3 text-xs leading-5 text-[#52686f]">
+                    Message ID {feedbackSmsRegistration.messageId} · Sender ID{" "}
+                    {feedbackSmsRegistration.senderId} · Entity ID{" "}
+                    {feedbackSmsRegistration.entityId}. The masked Template ID
+                    is deliberately not treated as configuration.
                   </p>
                   <label className="mt-4 block text-xs font-bold">
                     Approved DLT template ID

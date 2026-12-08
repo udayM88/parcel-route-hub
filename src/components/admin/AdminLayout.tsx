@@ -103,7 +103,7 @@ function AdminSidebar() {
   const panelTitle = panelTitleByRole[userRole as Role] ?? "Admin Panel";
 
   return (
-    <Sidebar className={collapsed ? "w-14" : "w-64"} collapsible="icon">
+    <Sidebar collapsible="icon">
       <SidebarContent>
         <div className="p-4 border-b">
           <div className="flex items-center gap-2">

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.55.0";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import { feedbackDeliveryBaseUrl, safeBaseUrl } from "./url.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,7 +14,7 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: {
       ...corsHeaders,
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
     },
   });
@@ -21,6 +22,17 @@ const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validTypes = new Set(["nps", "stars", "single", "multi", "text"]);
 const validSections = new Set(["overall", "order", "comparison", "future"]);
+const errorMessage = (error: unknown) => {
+  if (error instanceof Error) return error.message;
+  if (error && typeof error === "object") {
+    const value = error as Record<string, unknown>;
+    return [value.code, value.message, value.details, value.hint]
+      .filter(Boolean)
+      .map(String)
+      .join(" | ");
+  }
+  return String(error || "unknown_error");
+};
 
 type Question = {
   id: string;
@@ -68,25 +80,31 @@ const emailAddress = (value: unknown) => {
 };
 const emailMask = (value: unknown) => {
   const email = emailAddress(value);
-  if (!email) return "—";
+  if (!email) return "--";
   const [local, domain] = email.split("@");
-  return `${local.slice(0, 1)}${"•".repeat(Math.min(Math.max(local.length - 1, 2), 8))}@${domain}`;
+  return `${local.slice(0, 1)}${"*".repeat(Math.min(Math.max(local.length - 1, 2), 8))}@${domain}`;
 };
-const safeBaseUrl = (value: unknown) => {
-  let parsed: URL;
-  try {
-    parsed = new URL(String(value || "").replace(/\/$/, ""));
-  } catch {
-    return null;
-  }
-  if (
-    parsed.protocol !== "https:" &&
-    parsed.hostname !== "localhost" &&
-    parsed.hostname !== "127.0.0.1"
-  )
-    return null;
-  return parsed.origin;
+const feedbackDltEnvName = (survey: { slug?: unknown }) => {
+  const slug = String(survey?.slug || "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  return slug ? `FAST2SMS_FEEDBACK_DLT_${slug}` : "";
 };
+const feedbackDltTemplateId = (survey: {
+  dlt_template_id?: unknown;
+  slug?: unknown;
+}) => {
+  return String(
+    survey?.dlt_template_id ||
+      (feedbackDltEnvName(survey)
+        ? Deno.env.get(feedbackDltEnvName(survey))
+        : "") ||
+      "",
+  ).trim();
+};
+const publicFeedbackBaseUrl = () =>
+  feedbackDeliveryBaseUrl(Deno.env.get("FEEDBACK_PUBLIC_SITE_URL"));
 const escapeHtml = (value: string) =>
   value.replace(
     /[&<>"']/g,
@@ -252,7 +270,38 @@ async function createInvitation(
     .insert({
       survey_id: survey.id,
       booking_id: booking.id,
-      user_id: booking.user_id,
+      // booking_id is the durable order reference. Some imported legacy orders
+      // point at auth users that no longer exist, so do not duplicate that FK.
+      user_id: null,
+      token_hash: await digest(token),
+      expires_at: expiresAt,
+      created_by: createdBy,
+    })
+    .select("id,expires_at")
+    .single();
+  if (error) throw error;
+  return { token, id: data.id, expiresAt: data.expires_at };
+}
+
+async function createManualInvitation(
+  admin: any,
+  survey: any,
+  recipientName: string,
+  recipientPhone: string,
+  createdBy: string,
+) {
+  const expiresAt = new Date(
+    Date.now() + 30 * 24 * 60 * 60 * 1000,
+  ).toISOString();
+  const token = randomToken();
+  const { data, error } = await admin
+    .from("feedback_invitations")
+    .insert({
+      survey_id: survey.id,
+      booking_id: null,
+      user_id: null,
+      recipient_name: recipientName,
+      recipient_masked: phoneMask(recipientPhone),
       token_hash: await digest(token),
       expires_at: expiresAt,
       created_by: createdBy,
@@ -279,8 +328,8 @@ async function claimDelivery(
     campaignId?: string | null;
     invitationId: string;
     surveyId: string;
-    bookingId: string;
-    userId: string;
+    bookingId: string | null;
+    userId: string | null;
     channel: "sms" | "email";
     recipientMasked: string;
     createdBy: string;
@@ -339,8 +388,9 @@ async function sendFeedbackSms(
   const apiKey = Deno.env.get("FAST2SMS_API_KEY");
   const senderId = Deno.env.get("FAST2SMS_SENDER_ID");
   const entityId = Deno.env.get("FAST2SMS_ENTITY_ID");
+  const templateId = feedbackDltTemplateId(survey);
   const phone = tenDigit(booking.receiver_phone);
-  if (!survey.dlt_template_id)
+  if (!templateId)
     return {
       ok: false,
       reason: "Approved DLT template ID is not configured",
@@ -364,7 +414,7 @@ async function sendFeedbackSms(
     invitationId,
     surveyId: survey.id,
     bookingId: booking.id,
-    userId: booking.user_id,
+    userId: null,
     channel: "sms",
     recipientMasked: phoneMask(phone),
     createdBy,
@@ -379,7 +429,7 @@ async function sendFeedbackSms(
       event_key: "FEEDBACK_SURVEY",
       booking_id: booking.id,
       dedupe_key: dedupeKey,
-      template_id: survey.dlt_template_id,
+      template_id: templateId,
       to_phone: phone,
       variables: [link],
       message_preview: survey.sms_template.replace("{#var#}", link),
@@ -405,7 +455,7 @@ async function sendFeedbackSms(
     authorization: apiKey,
     route: "dlt",
     sender_id: senderId,
-    message: survey.dlt_template_id,
+    message: templateId,
     variables_values: link.replace(/\|/g, "%7C"),
     flash: "0",
     numbers: phone,
@@ -488,7 +538,7 @@ async function sendFeedbackEmail(
     invitationId,
     surveyId: survey.id,
     bookingId: booking.id,
-    userId: booking.user_id,
+    userId: null,
     channel: "email",
     recipientMasked: emailMask(recipient),
     createdBy,
@@ -642,8 +692,8 @@ async function loadAudience(admin: any, rawLimit: unknown, rawSearch: unknown) {
       id: booking.id,
       user_id: booking.user_id,
       receiver_name: String(booking.receiver_name || "Customer").slice(0, 120),
-      masked_phone: phone ? phoneMask(phone) : "—",
-      masked_email: accountEmail ? emailMask(accountEmail) : "—",
+      masked_phone: phone ? phoneMask(phone) : "--",
+      masked_email: accountEmail ? emailMask(accountEmail) : "--",
       has_sms: Boolean(phone),
       has_email: Boolean(accountEmail),
       status: booking.status,
@@ -808,7 +858,9 @@ Deno.serve(async (req) => {
     if (
       [
         "create_invite",
+        "create_manual_invite",
         "send_invite_sms",
+        "send_manual_invite_sms",
         "send_invite_email",
         "audience_preview",
         "channel_status",
@@ -831,18 +883,23 @@ Deno.serve(async (req) => {
         const { data: selectedSurvey } = uuid.test(surveyId)
           ? await admin
               .from("feedback_surveys")
-              .select("dlt_template_id")
+              .select("slug,dlt_template_id")
               .eq("id", surveyId)
               .maybeSingle()
           : { data: null };
+        const smsProvider =
+          Boolean(Deno.env.get("FAST2SMS_API_KEY")) &&
+          Boolean(Deno.env.get("FAST2SMS_SENDER_ID")) &&
+          Boolean(Deno.env.get("FAST2SMS_ENTITY_ID"));
+        const smsTemplate = Boolean(
+          feedbackDltTemplateId(selectedSurvey || {}),
+        );
         return json({
           success: true,
           channels: {
-            sms:
-              Boolean(Deno.env.get("FAST2SMS_API_KEY")) &&
-              Boolean(Deno.env.get("FAST2SMS_SENDER_ID")) &&
-              Boolean(Deno.env.get("FAST2SMS_ENTITY_ID")) &&
-              Boolean(selectedSurvey?.dlt_template_id),
+            sms: smsProvider && smsTemplate,
+            sms_provider: smsProvider,
+            sms_template: smsTemplate,
             email:
               Boolean(Deno.env.get("SMTP_HOST")) &&
               Boolean(
@@ -962,7 +1019,7 @@ Deno.serve(async (req) => {
 
       if (body.action === "bulk_send") {
         const surveyId = String(body.survey_id || "").trim();
-        const baseUrl = safeBaseUrl(body.base_url);
+        const baseUrl = publicFeedbackBaseUrl();
         const channels = [
           ...new Set(
             (Array.isArray(body.channels) ? body.channels : []).map(String),
@@ -977,6 +1034,24 @@ Deno.serve(async (req) => {
             ),
           ),
         ].filter((id) => uuid.test(id));
+        const rawAudienceFilter =
+          body.audience_filter && typeof body.audience_filter === "object"
+            ? body.audience_filter
+            : {};
+        const audienceFilter = {
+          status:
+            String(rawAudienceFilter.status || "all")
+              .trim()
+              .slice(0, 80) || "all",
+          payment_status:
+            String(rawAudienceFilter.payment_status || "all")
+              .trim()
+              .slice(0, 80) || "all",
+          source:
+            rawAudienceFilter.source === "spreadsheet"
+              ? "spreadsheet"
+              : "dashboard",
+        };
         if (
           !uuid.test(surveyId) ||
           !baseUrl ||
@@ -1004,21 +1079,6 @@ Deno.serve(async (req) => {
         ]);
         if (surveyError || bookingError) throw surveyError || bookingError;
         if (!selectedSurvey) return json({ error: "survey_unavailable" }, 409);
-        if (
-          channels.includes("sms") &&
-          (!selectedSurvey.dlt_template_id ||
-            !Deno.env.get("FAST2SMS_API_KEY") ||
-            !Deno.env.get("FAST2SMS_SENDER_ID") ||
-            !Deno.env.get("FAST2SMS_ENTITY_ID"))
-        )
-          return json({ error: "sms_not_configured" }, 409);
-        if (
-          channels.includes("email") &&
-          (!Deno.env.get("SMTP_HOST") ||
-            !(Deno.env.get("SMTP_USERNAME") || Deno.env.get("SMTP_USER")) ||
-            !(Deno.env.get("SMTP_PASSWORD") || Deno.env.get("SMTP_PASS")))
-        )
-          return json({ error: "email_not_configured" }, 409);
         const eligible = (rows || []).filter(
           (booking: any) =>
             !/cancel|failed|refund/i.test(String(booking.status || "")),
@@ -1051,8 +1111,24 @@ Deno.serve(async (req) => {
             email_ready: eligible.filter((item: any) =>
               emails.get(item.user_id),
             ).length,
+            audience_filter: audienceFilter,
           });
         }
+        if (
+          channels.includes("sms") &&
+          (!feedbackDltTemplateId(selectedSurvey) ||
+            !Deno.env.get("FAST2SMS_API_KEY") ||
+            !Deno.env.get("FAST2SMS_SENDER_ID") ||
+            !Deno.env.get("FAST2SMS_ENTITY_ID"))
+        )
+          return json({ error: "sms_not_configured" }, 409);
+        if (
+          channels.includes("email") &&
+          (!Deno.env.get("SMTP_HOST") ||
+            !(Deno.env.get("SMTP_USERNAME") || Deno.env.get("SMTP_USER")) ||
+            !(Deno.env.get("SMTP_PASSWORD") || Deno.env.get("SMTP_PASS")))
+        )
+          return json({ error: "email_not_configured" }, 409);
 
         const campaignName = String(
           body.campaign_name || `${selectedSurvey.title} campaign`,
@@ -1069,6 +1145,7 @@ Deno.serve(async (req) => {
             audience_summary: {
               requested: bookingIds.length,
               eligible: eligible.length,
+              audience_filter: audienceFilter,
             },
             created_by: user.id,
           })
@@ -1156,6 +1233,72 @@ Deno.serve(async (req) => {
         );
       }
 
+      if (
+        body.action === "create_manual_invite" ||
+        body.action === "send_manual_invite_sms"
+      ) {
+        const surveyId = String(body.survey_id || "").trim();
+        const recipientName = String(body.recipient_name || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 120);
+        const recipientPhone = tenDigit(body.recipient_phone);
+        const baseUrl =
+          body.action === "send_manual_invite_sms"
+            ? publicFeedbackBaseUrl()
+            : safeBaseUrl(body.base_url);
+        if (!uuid.test(surveyId) || !recipientName || !recipientPhone || !baseUrl)
+          return json({ error: "invalid_manual_recipient" }, 400);
+        const { data: survey, error: surveyError } = await admin
+          .from("feedback_surveys")
+          .select("*")
+          .eq("id", surveyId)
+          .eq("status", "published")
+          .maybeSingle();
+        if (surveyError) throw surveyError;
+        if (!survey) return json({ error: "survey_unavailable" }, 409);
+
+        const invitation = await createManualInvitation(
+          admin,
+          survey,
+          recipientName,
+          recipientPhone,
+          user.id,
+        );
+        const source =
+          body.action === "send_manual_invite_sms" ? "sms" : "web";
+        const link = `${baseUrl}/feedback/${survey.slug}?token=${encodeURIComponent(invitation.token)}&source=${source}`;
+        const common = {
+          token: invitation.token,
+          url: link,
+          expires_at: invitation.expiresAt,
+          customer: {
+            first_name: recipientName.split(/\s+/)[0].slice(0, 50),
+            display_name: recipientName,
+            order_reference: "MANUAL",
+            masked_phone: phoneMask(recipientPhone),
+            masked_email: null,
+          },
+        };
+        if (body.action === "send_manual_invite_sms") {
+          const sms = await sendFeedbackSms(
+            admin,
+            survey,
+            {
+              id: null,
+              user_id: null,
+              receiver_name: recipientName,
+              receiver_phone: recipientPhone,
+            },
+            invitation.id,
+            link,
+            user.id,
+          );
+          return json({ success: sms.ok, ...common, sms }, sms.ok ? 201 : 502);
+        }
+        return json({ success: true, ...common }, 201);
+      }
+
       const bookingId = String(body.booking_id || "").trim();
       const surveyId = String(body.survey_id || "").trim();
       if (!uuid.test(bookingId) || !uuid.test(surveyId))
@@ -1183,7 +1326,11 @@ Deno.serve(async (req) => {
       if (!survey) return json({ error: "survey_unavailable" }, 409);
       if (/cancel|failed|refund/i.test(String(booking.status || "")))
         return json({ error: "booking_not_eligible" }, 409);
-      const baseUrl = safeBaseUrl(body.base_url);
+      const baseUrl =
+        body.action === "send_invite_sms" ||
+        body.action === "send_invite_email"
+          ? publicFeedbackBaseUrl()
+          : safeBaseUrl(body.base_url);
       if (!baseUrl) return json({ error: "invalid_base_url" }, 400);
       const invitation = await createInvitation(
         admin,
@@ -1247,7 +1394,9 @@ Deno.serve(async (req) => {
       return json({ available: false, error: "invalid_link" }, 404);
     const { data: invitation, error: inviteError } = await admin
       .from("feedback_invitations")
-      .select("id,survey_id,booking_id,expires_at,used_at,revoked_at")
+      .select(
+        "id,survey_id,booking_id,recipient_name,expires_at,used_at,revoked_at",
+      )
       .eq("token_hash", await digest(token))
       .maybeSingle();
     if (inviteError) throw inviteError;
@@ -1258,34 +1407,34 @@ Deno.serve(async (req) => {
       new Date(invitation.expires_at) <= new Date()
     )
       return json({ available: false, error: "link_unavailable" }, 410);
-    const [
-      { data: survey, error: surveyError },
-      { data: booking, error: bookingError },
-    ] = await Promise.all([
-      admin
-        .from("feedback_surveys")
-        .select(
-          "id,slug,form_type,title,description,status,estimated_minutes,sms_template,questions,version",
-        )
-        .eq("id", invitation.survey_id)
-        .eq("status", "published")
-        .maybeSingle(),
-      admin
-        .from("bookings")
-        .select("id,receiver_name")
-        .eq("id", invitation.booking_id)
-        .maybeSingle(),
-    ]);
-    if (surveyError || bookingError) throw surveyError || bookingError;
-    if (!survey || !booking)
+    const { data: survey, error: surveyError } = await admin
+      .from("feedback_surveys")
+      .select(
+        "id,slug,form_type,title,description,status,estimated_minutes,sms_template,questions,version",
+      )
+      .eq("id", invitation.survey_id)
+      .eq("status", "published")
+      .maybeSingle();
+    if (surveyError) throw surveyError;
+    const { data: booking, error: bookingError } = invitation.booking_id
+      ? await admin
+          .from("bookings")
+          .select("id,receiver_name")
+          .eq("id", invitation.booking_id)
+          .maybeSingle()
+      : { data: null, error: null };
+    if (bookingError) throw bookingError;
+    if (!survey || (!booking && !invitation.recipient_name))
       return json({ available: false, error: "link_unavailable" }, 410);
     const questions = validateQuestions(survey.questions);
+    const displayName = String(
+      booking?.receiver_name || invitation.recipient_name || "Customer",
+    ).trim();
     const context = {
-      first_name: String(booking.receiver_name || "Customer")
-        .trim()
-        .split(/\s+/)[0]
-        .slice(0, 50),
-      order_reference: booking.id.slice(-8).toUpperCase(),
+      first_name: displayName.split(/\s+/)[0].slice(0, 50),
+      order_reference: booking
+        ? booking.id.slice(-8).toUpperCase()
+        : "MANUAL",
       expires_at: invitation.expires_at,
     };
     if (body.action === "status")
@@ -1340,7 +1489,7 @@ Deno.serve(async (req) => {
     if (responseError) throw responseError;
     return json({ success: true, response_id: responseId }, 201);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "unknown_error";
+    const message = errorMessage(error);
     console.error("[feedback-survey]", message);
     if (/^(invalid_|missing_|answers_)/.test(message))
       return json({ error: message }, 400);
@@ -1352,5 +1501,5 @@ Deno.serve(async (req) => {
 
 function phoneMask(phone: unknown) {
   const digits = String(phone ?? "").replace(/\D/g, "");
-  return digits.length >= 4 ? `••••••${digits.slice(-4)}` : "—";
+  return digits.length >= 4 ? `******${digits.slice(-4)}` : "--";
 }

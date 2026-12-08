@@ -1,6 +1,6 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-07 (Asia/Kolkata)
+Last updated: 2026-12-09 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
 
@@ -386,6 +386,53 @@ The public login keeps the sample credentials operational without advertising a 
 - The DLT-approved SMS template remains immutable in the campaign planner. Gemini may suggest a campaign name and editable email copy only; a super admin must review/save it. Bulk sending is capped at 25 selected orders, validates readiness server-side, requires a dry-run and explicit UI confirmation, and writes only masked recipient identifiers to the new delivery audit table.
 - The Admin Analytics > Customer Feedback UI now includes secure link creation, Send SMS, Send email, a guarded bulk-campaign modal, recent campaign results, message previews, and operational instructions. This frontend source is committed for the normal Lovable-connected workflow but remains invisible on the live site until the project owner manually publishes Lovable.
 - Verification passed: TypeScript, targeted ESLint, production build, `bun test src/lib/feedback-surveys.test.ts`, `git diff --check`, remote migration/RLS/grant inspection, Edge Function ACTIVE v2, HTTP 200 CORS/public-status checks, and HTTP 403 for an unauthenticated bulk dry-run. No real SMS or email was sent during verification.
+
+## Customer feedback contact-mask and local SMS readiness fix (prepared 2026-12-07; not deployed)
+
+- The Admin Analytics > Customer Feedback audience now repairs legacy mojibake masks such as `â€¢` and `â€”` at the presentation boundary. Future `feedback-survey` responses use ASCII-safe masked values plus an explicit UTF-8 JSON content type, preventing the delivery phone and missing-email placeholders from being double-decoded.
+- Feedback SMS can resolve a survey-specific approved DLT ID from the saved `feedback_surveys.dlt_template_id` or a local Edge Function secret named `FAST2SMS_FEEDBACK_DLT_<SURVEY_SLUG>`. Per-survey names prevent one approved DLT template from being reused with different survey copy. Fast2SMS API, sender and entity secrets remain mandatory, and the UI now distinguishes missing provider configuration from a missing DLT template.
+- This is source-only local work. No migration was added, no Supabase function or secret was deployed, no database row was changed, and no SMS was sent. The Send SMS control remains fail-closed until the matching approved DLT template ID and existing provider secrets are available in the function environment.
+- Local verification passed: contact-mask tests, existing feedback-survey tests, TypeScript, focused ESLint, production build and `git diff --check`.
+
+## Customer feedback inline response dashboard (prepared 2026-12-08; not deployed)
+
+- Removed the response CSV export control from Admin Analytics > Customer Feedback. The dashboard now lists every loaded response on-page and expands each row into the current form's question-by-question selected answers, including `Other` detail text and any saved fields that are no longer present in the current form definition.
+- Order-linked responses resolve only the booking receiver name and status through the existing admin-protected `bookings` read policy; raw phone and email data are not added to the response view. Shared-link submissions use a saved name/full-name text answer when the form collected one and otherwise display `Anonymous shared response` rather than inventing an identity.
+- The response summary keeps submission time, source, NPS and overall rating visible. The form editor, response review, individual invitations, bulk campaigns and the fail-closed DLT SMS readiness panel remain in the same dashboard.
+- This is source-only local work. No Supabase migration, database write, Edge Function deployment, SMS send, GitHub push or Lovable publish was performed. The approved SMS template ID is still intentionally required before real feedback SMS can start.
+- Verification passed: `bun test src/lib/contact-mask.test.ts src/lib/feedback-surveys.test.ts`, full TypeScript check, focused ESLint, production build and `git diff --check`. Browser automation was unavailable because the local browser access host could not be opened; the responsive dashboard was reviewed from the rendered component structure instead.
+
+## Customer feedback SMS campaign control room (prepared 2026-12-08; not deployed)
+
+- Reshaped Customer Feedback invitations into a form-specific SMS campaign dashboard. Individual sends continue to use the selected survey and generate a unique single-use link under that form's `/feedback/<slug>` route. The approved provider template receives only that generated link variable.
+- Added category filters using the existing masked audience's order status and payment status. Bulk campaigns can select the current filtered category, audit the chosen category in `feedback_campaigns.audience_summary`, and still require a dry-run plus explicit confirmation before sending.
+- Added human-readable CSV/XLS/XLSX audience import. The browser accepts `Order ID`, `Order Reference`, `Order Number`, `Booking ID`, or `Booking Reference`, deduplicates rows, reports unmatched references, and selects at most 25 orders. A downloadable XLSX template contains readable Instructions and Audience sheets. Uploaded names/statuses are not trusted as contact data; the server resolves and validates saved delivery phones immediately before delivery.
+- Bulk dry-run review can now validate eligible orders and SMS readiness before the Fast2SMS/DLT configuration is present. Actual SMS delivery remains fail-closed in both UI and Edge Function until the selected survey's approved DLT template ID plus provider secrets are available.
+- The response dashboard subscribes to new `feedback_responses` inserts when Realtime publication permits it, falls back to a 30-second visible-tab refresh, and retains a manual refresh action. Responses remain expandable on the same page with every question and selected answer.
+- This is source-only local work. No migration, database write, Edge Function deployment, SMS send, GitHub push, or Lovable publish was performed. Local verification passed for 11 focused tests, TypeScript, ESLint, production build, and `git diff --check`.
+
+## Approved feedback SMS registration handoff (prepared 2026-12-08; not deployed)
+
+- Centralized the supplied approved feedback wording for both built-in forms and new custom forms: `Thank you for choosing ViaSetu! How was your recent order experience? Share your feedback here: {#var#} -Team ViaSetu`. The dashboard can restore this exact local copy with **Use approved copy** while retaining each selected form's unique secure link.
+- Recorded the supplied non-secret registration metadata in the local UI and Edge Function example environment: Message ID `233168`, Sender ID `VIASET`, and Entity ID `1701178212894415675`. The screenshot's masked DLT Template ID was deliberately not guessed or treated as configuration.
+- The SMS registration panel now shows the selected form route and the four DLT fields together. Actual sends remain fail-closed until the exact per-form DLT Template ID and provider credential are configured; dry-run audience review remains available without them.
+- This handoff was local-only. No SMS/email was sent, no Supabase function/secret/database row was changed, and no GitHub push or publish occurred. Verification passed for 12 feedback tests, TypeScript, focused ESLint, production build, and `git diff --check`.
+
+## Feedback SMS control-room backend activation (deployed 2026-12-08; frontend remains local)
+
+- Applied the idempotent migration `align_feedback_sms_approved_copy`; Supabase recorded it as `20261208155024_align_feedback_sms_approved_copy`. It changed only the two built-in `feedback_surveys.sms_template` values to the supplied approved wording, incremented their versions from 1 to 2, and updated their timestamps. The exact DLT Template ID remains null because the supplied screenshot masks it.
+- Deployed only `feedback-survey` v3 with its existing `verify_jwt = false` setting. The function continues to enforce public-token and super-admin authorization internally. v3 adds UTF-8/ASCII-safe masked contacts, survey-specific DLT ID resolution, provider-versus-template readiness details, audited audience category metadata, and dry-run audience review before provider setup; actual delivery remains fail-closed.
+- Production smoke checks passed: CORS OPTIONS 200, both public form-status calls 200 with the approved copy and the expected 7/17 questions, unauthenticated audience/channel admin calls 403, and function logs contained no 5xx entries for the smoke window. A post-deploy database audit found zero new invitations, campaigns, deliveries or feedback SMS logs, confirming no customer communication was triggered.
+- The production audit counted 132 distinct users with at least one order, 244 total booking rows, and 3 feedback responses as of deployment. These are read-only counts and no customer details were exported.
+- The inline response dashboard, Excel audience import, category filters and expanded UI remain local source changes because the user requested no GitHub push/publish. No unrelated function, table, secret, booking, response or customer row was changed.
+
+## Feedback SMS public-link safety repair (deployed 2026-12-09)
+
+- A read-only incident audit found seven provider-accepted feedback SMS attempts on 2026-12-08. Every generated variable used a `http://127.0.0.1:8080/feedback/...` URL supplied by the local dashboard, so recipients could not open the feedback form. The first two attempts also used the unrelated generic Fast2SMS Message ID `219200`; the later five used the approved feedback Message ID `233168`. No delivery log was deleted or rewritten.
+- `feedback-survey` now treats caller-provided localhost origins as local preview/link-generation inputs only. Individual SMS, individual email and actual bulk delivery build their link server-side from the feedback-specific `FEEDBACK_PUBLIC_SITE_URL`, with the canonical `https://www.viasetu.com` fallback. Only HTTPS configuration is accepted for delivered messages; unrelated generic site configuration cannot redirect feedback delivery links.
+- Deployed only `feedback-survey` v10 with the existing `verify_jwt = false` gateway setting and its internal public-token/super-admin authorization. No database migration, row update, unrelated function deployment, or customer communication was performed by this repair.
+- Production verification passed for function status ACTIVE, the public quick-feedback status (`published`, `public_enabled`, seven questions), and the live feedback route returning HTTP 200. The post-deploy audit found zero new feedback invitations and zero new feedback SMS logs.
+- Local verification passed for 15 focused tests, TypeScript, targeted ESLint (one pre-existing Analytics hook warning), `git diff --check`, and the Vite production build. The URL regression tests prove localhost remains available for local previews but cannot be used in delivered SMS/email links.
 
 ## Recommended workflow for the next contributor
 

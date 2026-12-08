@@ -12,6 +12,7 @@ import { useRealtimeTable } from "@/hooks/useRealtimeTable";
 import { format, startOfDay, startOfWeek, startOfMonth, subMonths, subDays } from "date-fns";
 import { isBookedOrder, isCollected } from "@/lib/revenue";
 import { bucketOfStatus } from "@/lib/booking-status";
+import { useSearchParams } from "react-router-dom";
 
 import { bookingFinancials } from "@/lib/booking-financials";
 import SurveyCenter from "@/pages/admin/SurveyCenter";
@@ -36,11 +37,14 @@ interface Booking {
 }
 
 const Analytics = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [userCount, setUserCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState("month");
-  const [activeTab, setActiveTab] = useState("performance");
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get("tab") === "feedback" ? "feedback" : "performance",
+  );
   const { toast } = useToast();
 
   useEffect(() => {
@@ -221,7 +225,7 @@ const Analytics = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 max-w-full space-y-6">
       <div className="flex justify-between items-start">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Analytics & Insights</h2>
@@ -261,7 +265,17 @@ const Analytics = () => {
         ))}
       </div>}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          setActiveTab(value);
+          const next = new URLSearchParams(searchParams);
+          if (value === "feedback") next.set("tab", "feedback");
+          else next.delete("tab");
+          setSearchParams(next, { replace: true });
+        }}
+        className="min-w-0 space-y-4"
+      >
         <TabsList className="h-auto flex-wrap justify-start">
           <TabsTrigger value="performance">Performance KPIs</TabsTrigger>
           <TabsTrigger value="partners">Courier Analytics</TabsTrigger>

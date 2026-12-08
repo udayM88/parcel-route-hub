@@ -6,10 +6,19 @@ export type SurveyTemplate = { slug: string; formType: "quick" | "detailed" | "c
 
 const satisfaction = ["Very poor", "Poor", "Average", "Good", "Excellent"];
 
+export const approvedFeedbackSmsTemplate =
+  "Thank you for choosing ViaSetu! How was your recent order experience? Share your feedback here: {#var#} -Team ViaSetu";
+
+export const feedbackSmsRegistration = {
+  messageId: "233168",
+  senderId: "VIASET",
+  entityId: "1701178212894415675",
+} as const;
+
 export const quickExperienceSurvey: SurveyTemplate = {
   slug: "quick-order-feedback", formType: "quick", title: "Quick order feedback",
   description: "A short check-in about your latest ViaSetu order and delivery.", estimatedMinutes: 2,
-  smsTemplate: "Dear Customer, thank you for placing your order with ViaSetu. We value your feedback and would love to know about your experience. Please share your feedback here: {#var#}",
+  smsTemplate: approvedFeedbackSmsTemplate,
   questions: [
     { id: "overall_rating", title: "How satisfied are you with your overall ViaSetu experience?", section: "overall", type: "stars", required: true },
     { id: "delivery_rating", title: "How would you rate your delivery experience?", section: "order", type: "single", options: satisfaction, required: true },
@@ -24,7 +33,7 @@ export const quickExperienceSurvey: SurveyTemplate = {
 export const detailedExperienceSurvey: SurveyTemplate = {
   slug: "customer-experience", formType: "detailed", title: "Help us serve you better",
   description: "Tell us about your latest ViaSetu order. Your answers help us improve the customer experience.", estimatedMinutes: 5,
-  smsTemplate: "Dear Customer, we hope you had a great experience with ViaSetu. Please take a moment to rate your delivery experience. Your feedback helps us improve: {#var#}",
+  smsTemplate: approvedFeedbackSmsTemplate,
   questions: [
     { id: "overall_rating", title: "How satisfied are you with your overall ViaSetu experience?", section: "overall", type: "stars", required: true },
     { id: "nps_score", title: "How likely are you to recommend ViaSetu to a friend or colleague?", helper: "0 means not at all likely; 10 means extremely likely.", section: "overall", type: "nps", required: true },

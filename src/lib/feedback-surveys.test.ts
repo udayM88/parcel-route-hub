@@ -1,6 +1,12 @@
-// @ts-ignore -- bun:test types are not installed; run with `bun test`
+// @ts-expect-error -- bun:test types are not installed; run with `bun test`
 import { describe, expect, it } from "bun:test";
-import { getSurveyTemplate, isQuestionAnswered, surveyTemplates } from "./feedback-surveys";
+import {
+  approvedFeedbackSmsTemplate,
+  feedbackSmsRegistration,
+  getSurveyTemplate,
+  isQuestionAnswered,
+  surveyTemplates,
+} from "./feedback-surveys";
 
 describe("feedback survey templates", () => {
   it("ships quick and detailed order-linked forms", () => {
@@ -14,6 +20,18 @@ describe("feedback survey templates", () => {
       const ids = survey.questions.map((question) => question.id);
       expect(new Set(ids).size).toBe(ids.length);
     }
+  });
+
+  it("uses the approved feedback SMS copy and registration metadata", () => {
+    for (const survey of surveyTemplates) {
+      expect(survey.smsTemplate).toBe(approvedFeedbackSmsTemplate);
+      expect(survey.smsTemplate.match(/\{#var#\}/g)).toHaveLength(1);
+    }
+    expect(feedbackSmsRegistration).toEqual({
+      messageId: "233168",
+      senderId: "VIASET",
+      entityId: "1701178212894415675",
+    });
   });
 
   it("requires a non-empty response only for required questions", () => {
