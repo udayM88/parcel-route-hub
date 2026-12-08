@@ -433,6 +433,7 @@ The public login keeps the sample credentials operational without advertising a 
 - Deployed only `feedback-survey` v10 with the existing `verify_jwt = false` gateway setting and its internal public-token/super-admin authorization. No database migration, row update, unrelated function deployment, or customer communication was performed by this repair.
 - Production verification passed for function status ACTIVE, the public quick-feedback status (`published`, `public_enabled`, seven questions), and the live feedback route returning HTTP 200. The post-deploy audit found zero new feedback invitations and zero new feedback SMS logs.
 - Local verification passed for 15 focused tests, TypeScript, targeted ESLint (one pre-existing Analytics hook warning), `git diff --check`, and the Vite production build. The URL regression tests prove localhost remains available for local previews but cannot be used in delivered SMS/email links.
+- Source commit `11ce313` was rebased onto the latest `origin/main` and fast-forward pushed to GitHub `main` without force. A two-minute cache-busted production check still found the previous frontend bundle on `www.viasetu.com`, so the expanded dashboard UI requires the normal host/Lovable publish; the deployed v10 backend protection is already effective for sends made from the existing dashboard.
 
 ## Recommended workflow for the next contributor
 
