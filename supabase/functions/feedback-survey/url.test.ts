@@ -1,7 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import {
   canonicalFeedbackOrigin,
+  canonicalFeedbackSmsOrigin,
   feedbackDeliveryBaseUrl,
+  feedbackSmsInvitationUrl,
+  feedbackSmsVariableMaxLength,
   safeBaseUrl,
 } from "./url";
 
@@ -32,5 +35,19 @@ describe("feedback invitation URLs", () => {
       canonicalFeedbackOrigin,
     );
     expect(feedbackDeliveryBaseUrl(undefined)).toBe(canonicalFeedbackOrigin);
+  });
+
+  it("keeps the DLT variable at the provider's 40-character limit", () => {
+    const token = "AbCd12345678901234";
+    const link = feedbackSmsInvitationUrl(token);
+
+    expect(link).toBe(`${canonicalFeedbackSmsOrigin}/f/${token}`);
+    expect(link.length).toBe(feedbackSmsVariableMaxLength);
+  });
+
+  it("rejects an SMS link that the provider would truncate", () => {
+    expect(() => feedbackSmsInvitationUrl("A".repeat(19))).toThrow(
+      "sms_link_too_long",
+    );
   });
 });

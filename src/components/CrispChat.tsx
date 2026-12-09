@@ -58,7 +58,8 @@ const applySession = async () => {
 
 export function CrispChat() {
   const { pathname } = useLocation();
-  const disabled = pathname.startsWith("/feedback/");
+  const disabled =
+    pathname.startsWith("/feedback/") || pathname.startsWith("/f/");
 
   useEffect(() => {
     if (disabled) {

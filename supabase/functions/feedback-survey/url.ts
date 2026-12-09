@@ -1,4 +1,6 @@
 export const canonicalFeedbackOrigin = "https://www.viasetu.com";
+export const canonicalFeedbackSmsOrigin = "https://viasetu.com";
+export const feedbackSmsVariableMaxLength = 40;
 
 export const safeBaseUrl = (value: unknown) => {
   let parsed: URL;
@@ -21,4 +23,11 @@ export const feedbackDeliveryBaseUrl = (configuredValue: unknown) => {
   return configured?.startsWith("https://")
     ? configured
     : canonicalFeedbackOrigin;
+};
+
+export const feedbackSmsInvitationUrl = (token: string) => {
+  const link = `${canonicalFeedbackSmsOrigin}/f/${encodeURIComponent(token)}`;
+  if (link.length > feedbackSmsVariableMaxLength)
+    throw new Error("sms_link_too_long");
+  return link;
 };

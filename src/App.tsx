@@ -147,6 +147,7 @@ const App = () => (
           <Route path="/Refundpolicy" element={<Navigate to="/refund-policy" replace />} />
           <Route path="/refund" element={<Navigate to="/refund-policy" replace />} />
           <Route path="/feedback/:slug" element={<FeedbackSurvey />} />
+          <Route path="/f/:inviteToken" element={<FeedbackSurvey />} />
           
           {/* Admin Routes */}
           <Route path="/viasetuforbusinesses" element={<BusinessPortalLayout />}>

@@ -230,10 +230,11 @@ const QuestionField = ({
 };
 
 const FeedbackSurvey = () => {
-  const { slug } = useParams();
+  const { slug, inviteToken } = useParams();
   const builtInSurvey = getSurveyTemplate(slug);
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const token = params.get("token") || "";
+  const token = inviteToken || params.get("token") || "";
+  const shortSmsInvite = Boolean(inviteToken);
   const preview =
     import.meta.env.DEV &&
     params.get("preview") === "1" &&
@@ -269,7 +270,11 @@ const FeedbackSurvey = () => {
       .invoke("feedback-survey", { body: request })
       .then(({ data, error }) => {
         if (!active) return;
-        if (error || !data?.available || data.survey?.slug !== slug)
+        if (
+          error ||
+          !data?.available ||
+          (slug && data.survey?.slug !== slug)
+        )
           setAvailability("unavailable");
         else {
           setSurvey({
@@ -386,7 +391,7 @@ const FeedbackSurvey = () => {
       : {
           token,
           answers,
-          source: params.get("source") || "web",
+          source: shortSmsInvite ? "sms" : params.get("source") || "web",
           client_elapsed_ms: Date.now() - startedAt.current,
           company,
         };

@@ -1,7 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.55.0";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
-import { feedbackDeliveryBaseUrl, safeBaseUrl } from "./url.ts";
+import {
+  feedbackDeliveryBaseUrl,
+  feedbackSmsInvitationUrl,
+  safeBaseUrl,
+} from "./url.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,8 +59,10 @@ const digest = async (value: string) => {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 };
-const randomToken = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
+const randomInvitationToken = () => {
+  // 13 random bytes encode to 18 base64url characters (104 bits). Together
+  // with https://viasetu.com/f/ this exactly fits the DLT 40-character cap.
+  const bytes = crypto.getRandomValues(new Uint8Array(13));
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary)
@@ -264,7 +270,7 @@ async function createInvitation(
     .eq("booking_id", booking.id)
     .is("used_at", null)
     .is("revoked_at", null);
-  const token = randomToken();
+  const token = randomInvitationToken();
   const { data, error } = await admin
     .from("feedback_invitations")
     .insert({
@@ -293,7 +299,7 @@ async function createManualInvitation(
   const expiresAt = new Date(
     Date.now() + 30 * 24 * 60 * 60 * 1000,
   ).toISOString();
-  const token = randomToken();
+  const token = randomInvitationToken();
   const { data, error } = await admin
     .from("feedback_invitations")
     .insert({
@@ -1172,7 +1178,7 @@ Deno.serve(async (req) => {
                 selectedSurvey,
                 booking,
                 invitation.id,
-                `${root}&source=sms`,
+                feedbackSmsInvitationUrl(invitation.token),
                 user.id,
                 campaign.id,
               );
@@ -1265,9 +1271,10 @@ Deno.serve(async (req) => {
           recipientPhone,
           user.id,
         );
-        const source =
-          body.action === "send_manual_invite_sms" ? "sms" : "web";
-        const link = `${baseUrl}/feedback/${survey.slug}?token=${encodeURIComponent(invitation.token)}&source=${source}`;
+        const isSms = body.action === "send_manual_invite_sms";
+        const link = isSms
+          ? feedbackSmsInvitationUrl(invitation.token)
+          : `${baseUrl}/feedback/${survey.slug}?token=${encodeURIComponent(invitation.token)}&source=web`;
         const common = {
           token: invitation.token,
           url: link,
@@ -1348,7 +1355,10 @@ Deno.serve(async (req) => {
           : body.action === "send_invite_email"
             ? "email"
             : "web";
-      const link = `${baseUrl}/feedback/${survey.slug}?token=${encodeURIComponent(invitation.token)}&source=${source}`;
+      const link =
+        body.action === "send_invite_sms"
+          ? feedbackSmsInvitationUrl(invitation.token)
+          : `${baseUrl}/feedback/${survey.slug}?token=${encodeURIComponent(invitation.token)}&source=${source}`;
       const accountEmail = await getAccountEmail(admin, booking.user_id);
       const common = {
         token: invitation.token,
@@ -1390,7 +1400,7 @@ Deno.serve(async (req) => {
     }
 
     const token = String(body.token || "").trim();
-    if (!/^[A-Za-z0-9_-]{40,60}$/.test(token))
+    if (!/^(?:[A-Za-z0-9_-]{18}|[A-Za-z0-9_-]{40,60})$/.test(token))
       return json({ available: false, error: "invalid_link" }, 404);
     const { data: invitation, error: inviteError } = await admin
       .from("feedback_invitations")
