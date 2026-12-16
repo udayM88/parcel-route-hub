@@ -1657,7 +1657,7 @@ export type Database = {
       }
       feedback_deliveries: {
         Row: {
-          booking_id: string
+          booking_id: string | null
           campaign_id: string | null
           channel: string
           created_at: string
@@ -1670,11 +1670,11 @@ export type Database = {
           sent_at: string | null
           status: string
           survey_id: string
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
-          booking_id: string
+          booking_id?: string | null
           campaign_id?: string | null
           channel: string
           created_at?: string
@@ -1687,10 +1687,10 @@ export type Database = {
           sent_at?: string | null
           status?: string
           survey_id: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
-          booking_id?: string
+          booking_id?: string | null
           campaign_id?: string | null
           channel?: string
           created_at?: string
@@ -1703,7 +1703,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           survey_id?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
@@ -1738,41 +1738,47 @@ export type Database = {
       }
       feedback_invitations: {
         Row: {
-          booking_id: string
+          booking_id: string | null
           created_at: string
           created_by: string
           expires_at: string
           id: string
+          recipient_masked: string | null
+          recipient_name: string | null
           revoked_at: string | null
           survey_id: string
           token_hash: string
           used_at: string | null
-          user_id: string
+          user_id: string | null
         }
         ComputedFields: never
         Insert: {
-          booking_id: string
+          booking_id?: string | null
           created_at?: string
           created_by: string
           expires_at: string
           id?: string
+          recipient_masked?: string | null
+          recipient_name?: string | null
           revoked_at?: string | null
           survey_id: string
           token_hash: string
           used_at?: string | null
-          user_id: string
+          user_id?: string | null
         }
         Update: {
-          booking_id?: string
+          booking_id?: string | null
           created_at?: string
           created_by?: string
           expires_at?: string
           id?: string
+          recipient_masked?: string | null
+          recipient_name?: string | null
           revoked_at?: string | null
           survey_id?: string
           token_hash?: string
           used_at?: string | null
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: [
           {
