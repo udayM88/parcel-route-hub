@@ -4,12 +4,13 @@ Last updated: 2026-12-16 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
 
-## Approved one-order XpressBees recovery (2026-12-16)
+## Completed one-order XpressBees recovery (2026-12-16)
 
-- User approved re-dispatch of order reference 6A775DBB via XpressBees and customer notification at no extra charge. Production serviceability confirmed Surface coverage, quoted freight ₹47 and 5–7 days for the saved parcel measurements.
-- Claimed the paid, no-AWB/no-refund row to avoid concurrent retries and called the existing production `xpressbees-booking` function once with unique order reference `6A775DBB-XB-01`. XpressBees returned HTTP 422, `Wallet balance is low. Please recharge.` No shipment/AWB was returned.
-- Saved XpressBees Surface as the selected partner and recorded FAILED/manifest with the explicit low-wallet error. Preserved the ₹159 customer total, ₹135 base fare, ₹24 GST and existing payment; no additional payment or refund was initiated. Saved historical financial fields were not repriced on a rejected quote.
-- Dispatch and the customer courier-change confirmation remain pending courier-wallet recharge. Do not send a successful booking confirmation before an AWB exists. The existing `admin-retry-booking` live endpoint returned 404 during this operational check; it was not deployed or modified.
+- User approved re-dispatch of order reference 6A775DBB via XpressBees Surface and customer notification at no extra charge. Production serviceability had confirmed Surface coverage and 5–7 days for the saved parcel measurements.
+- The first production attempt with unique reference `6A775DBB-XB-01` was rejected with HTTP 422 because the XpressBees wallet balance was low; no AWB was returned. After the user confirmed the recharge and requested a retry, the paid, no-AWB/no-refund row was claimed again to prevent concurrent dispatch.
+- The existing `admin-retry-booking` endpoint was still absent, and deployment was refused because the Supabase project's maximum Edge Function count was reached. No function was deleted or upgraded. The retry instead used the existing production `xpressbees-booking` connection once with unique reference `6A775DBB-XB-02`.
+- XpressBees accepted the shipment and returned AWB `153923660100323`. The booking is now CREATED with XpressBees Surface, its courier label and 5–7 day estimate. Production tracking returned `Manifested`, and the label URL returned HTTP 200 as a PDF.
+- Preserved the ₹159 customer total, ₹135 base fare, ₹24 GST and existing Razorpay payment; no additional charge or refund was initiated. The customer's ORDER_CONFIRMED SMS was accepted with the new courier, AWB, delivery estimate and unchanged ₹159 amount (SMS log `bf90f600-929c-4d32-bdeb-eb29ca7d8c43`). The optional email notification to the internal recipient failed with an SMTP timeout; the customer SMS is the verified notification.
 
 ## Mobile website booking entry (2026-12-07)
 

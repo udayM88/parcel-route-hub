@@ -1,6 +1,6 @@
 # Approved XpressBees re-dispatch (2026-12-16)
 - [x] Confirm production coverage and attempt order 6A775DBB with XpressBees Surface, preserving the ₹159 payment.
-- [ ] Complete dispatch and then notify the customer of the courier change at no extra charge — blocked by XpressBees HTTP 422 low-wallet rejection; requires courier-wallet recharge. Booking is FAILED with XpressBees selected and no AWB, preventing automatic repeated attempts.
+- [x] Complete dispatch and notify the customer at no extra charge — AWB 153923660100323 is CREATED/Manifested, the PDF label is available, and the customer confirmation SMS was sent with XpressBees Surface, 5–7 days and the unchanged ₹159 amount.
 
 # Project monitoring fixes (2026-12-07)
 - [x] Verify E-Way Bill storage: live private `eway-bills` bucket exists with 10 MB PDF/JPG/PNG limits; finding is stale.
@@ -33,4 +33,4 @@
 # Stage-based cancellation charges
 - [x] Server-side quote, partial refunds in all six cancel handlers, admin waiver, settings tab, refund policy, business/admin pop-up (6 tests pass).
 - [ ] Consumer self-cancel button — consumers currently email support to cancel; needs a decision before adding.
-- [ ] Confirm admin-retry-booking is live (deploy returned 404 on first attempt) and test Try Again on a real low-balance failure
+- [ ] Confirm admin-retry-booking is live and test Try Again on a real low-balance failure — deployment is blocked by the Supabase project's maximum Edge Function count; order 6A775DBB was recovered through the existing XpressBees booking connection instead.
