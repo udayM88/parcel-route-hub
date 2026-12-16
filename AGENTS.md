@@ -1,5 +1,7 @@
 # Project Architecture Rules
 
+- Include Bun test types in the app TypeScript configuration because existing source-adjacent tests import `bun:test` and are part of preview typechecks.
+
 - Before changing this repository, read `PROJECT_CONTEXT.md` completely. It is the persistent handoff for the ViaSetu merchant-console work, production state, safety constraints, and pending scope. Update it whenever a material architecture, database, deployment, or feature-status change is made.
 
 - All Shree Maruti operations use the documented Innofulfill gateway v2 through one shared authenticated client, so endpoint authentication, retries, and environment isolation remain consistent.

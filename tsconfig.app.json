@@ -22,7 +22,7 @@
       ]
     },
     "skipLibCheck": true,
-    "types": ["node", "vite/client"],
+    "types": ["node", "vite/client", "bun"],
     "strict": false,
     "target": "ES2021",
     "useDefineForClassFields": true

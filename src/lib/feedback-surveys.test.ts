@@ -1,4 +1,3 @@
-// @ts-expect-error -- bun:test types are not installed; run with `bun test`
 import { describe, expect, it } from "bun:test";
 import {
   approvedFeedbackSmsTemplate,
