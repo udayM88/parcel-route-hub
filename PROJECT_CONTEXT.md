@@ -1,8 +1,15 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-09 (Asia/Kolkata)
+Last updated: 2026-12-16 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Approved one-order XpressBees recovery (2026-12-16)
+
+- User approved re-dispatch of order reference 6A775DBB via XpressBees and customer notification at no extra charge. Production serviceability confirmed Surface coverage, quoted freight ₹47 and 5–7 days for the saved parcel measurements.
+- Claimed the paid, no-AWB/no-refund row to avoid concurrent retries and called the existing production `xpressbees-booking` function once with unique order reference `6A775DBB-XB-01`. XpressBees returned HTTP 422, `Wallet balance is low. Please recharge.` No shipment/AWB was returned.
+- Saved XpressBees Surface as the selected partner and recorded FAILED/manifest with the explicit low-wallet error. Preserved the ₹159 customer total, ₹135 base fare, ₹24 GST and existing payment; no additional payment or refund was initiated. Saved historical financial fields were not repriced on a rejected quote.
+- Dispatch and the customer courier-change confirmation remain pending courier-wallet recharge. Do not send a successful booking confirmation before an AWB exists. The existing `admin-retry-booking` live endpoint returned 404 during this operational check; it was not deployed or modified.
 
 ## Mobile website booking entry (2026-12-07)
 

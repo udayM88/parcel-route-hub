@@ -1,3 +1,7 @@
+# Approved XpressBees re-dispatch (2026-12-16)
+- [x] Confirm production coverage and attempt order 6A775DBB with XpressBees Surface, preserving the ₹159 payment.
+- [ ] Complete dispatch and then notify the customer of the courier change at no extra charge — blocked by XpressBees HTTP 422 low-wallet rejection; requires courier-wallet recharge. Booking is FAILED with XpressBees selected and no AWB, preventing automatic repeated attempts.
+
 # Project monitoring fixes (2026-12-07)
 - [x] Verify E-Way Bill storage: live private `eway-bills` bucket exists with 10 MB PDF/JPG/PNG limits; finding is stale.
 - [x] Fix and test single-parcel business finalization so its box row receives the AWB, label and terminal booking state; function deployed, 4 Deno tests pass, no live paid booking attempted.
