@@ -1,7 +1,8 @@
 # Goa pickup correction (2026-12-18)
 - [x] Correct address-specific Delhivery pickup locations, required-field validation and fail-closed warehouse error handling; verify regression tests.
 - [ ] Activate the corrected existing pickup function — deployment reports source uploaded but live responses still use the legacy phone-only warehouse.
-- [ ] Confirm the corrected Goa pickup location before cancelling AWB 46554510010706, then re-manifest and verify the label, preserving the ₹443 payment — blocked by the live deployment above; old AWB remains untouched.
+- [x] Register and confirm the address-specific Goa pickup directly with Delhivery, cancel AWB 46554510010706, and re-manifest as 46554510010721; verified Goa_Mapusa_L tracking and Goa-to-Pune PDF label, preserving ₹443 payment.
+- [ ] Schedule pickup for the existing replacement AWB — Delhivery rejected the request because wallet balance ₹69.50 is below ₹500; awaiting recharge. Retry pickup only, never re-manifest.
 
 # Approved XpressBees re-dispatch (2026-12-16)
 - [x] Confirm production coverage and attempt order 6A775DBB with XpressBees Surface, preserving the ₹159 payment.
