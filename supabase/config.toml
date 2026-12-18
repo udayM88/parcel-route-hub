@@ -74,6 +74,7 @@ verify_jwt = false
 
 [functions.delhivery-warehouse-create]
 verify_jwt = false
+entrypoint = "./functions/delhivery-warehouse-create/index.ts"
 
 [functions.delhivery-fetch-waybill]
 verify_jwt = false
