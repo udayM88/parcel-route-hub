@@ -1,3 +1,8 @@
+# Goa pickup correction (2026-12-18)
+- [x] Correct address-specific Delhivery pickup locations, required-field validation and fail-closed warehouse error handling; verify regression tests.
+- [ ] Activate the corrected existing pickup function — deployment reports source uploaded but live responses still use the legacy phone-only warehouse.
+- [ ] Confirm the corrected Goa pickup location before cancelling AWB 46554510010706, then re-manifest and verify the label, preserving the ₹443 payment — blocked by the live deployment above; old AWB remains untouched.
+
 # Approved XpressBees re-dispatch (2026-12-16)
 - [x] Confirm production coverage and attempt order 6A775DBB with XpressBees Surface, preserving the ₹159 payment.
 - [x] Complete dispatch and notify the customer at no extra charge — AWB 153923660100323 is CREATED/Manifested, the PDF label is available, and the customer confirmation SMS was sent with XpressBees Surface, 5–7 days and the unchanged ₹159 amount.

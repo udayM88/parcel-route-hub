@@ -1,8 +1,16 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-16 (Asia/Kolkata)
+Last updated: 2026-12-18 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Delhivery pickup-address correction (2026-12-18; deployment blocked)
+
+- User approved correcting pickup-address reuse and cancelling/re-manifesting AWB `46554510010706` for Goa pickup. The saved order is `b73f1c68-ad3e-47de-9b02-04507818be11`, a single-parcel Delhivery Express booking, with no box rows. Its Goa pickup and Pune delivery are correctly saved; live tracking still shows Manifested at the historical Pune pickup hub.
+- Source now assigns a pickup warehouse per normalized full sender address, phone, pincode and contact fingerprint, never the legacy phone-only name. Distinct addresses within the same pincode also receive distinct names. Explicit warehouse duplicates remain idempotent; generic HTTP 400, empty data, and serviceability errors (including 1005) fail closed. Required pickup fields are validated before calling Delhivery.
+- Production serviceability confirmed 403507 → 411001 for the saved 3kg, 30×30×30cm parcel. Deployment attempts reported source uploaded but previous settings still running; subsequent live warehouse responses still returned the old phone-only name. Therefore the corrected Goa warehouse is not verified live and cancellation/re-manifesting was intentionally not started. The original AWB and ₹443 customer payment remain unchanged; no refund, additional charge or customer notification was initiated.
+- The existing `delhivery-warehouse-create` must run the corrected source before operational recovery. Verify its returned address-specific warehouse and Goa pincode first, cancel the old AWB without triggering customer-cancellation/refund handling, then re-manifest the same saved service/parcel with a unique courier order reference, save its new AWB/label and upstream order ID, and verify the label's Goa origin. Preserve all customer financials and retain the old AWB in the operational audit.
+- Verification: 10 regression tests (including mocked handler registration, duplicate handling and validation) pass with `deno test --node-modules-dir=none --no-lock --allow-env --allow-net supabase/functions/delhivery-warehouse-create`; isolated Deno entrypoint checking and the preview build pass. The standard Edge Function test wrapper cannot resolve the pinned SDK CORS dependency against the app's older local node_modules; the isolated resolver command above runs and typechecks the same committed tests successfully. No live corrected warehouse or replacement shipment has been created.
 
 ## Completed one-order XpressBees recovery (2026-12-16)
 

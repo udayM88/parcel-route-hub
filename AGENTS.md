@@ -8,6 +8,7 @@
 - Shadowfax Regular marketplace coverage checks seller_pickup/Marketplace, customer_delivery/Regular and seller_delivery/RTS through the shared client, so every booking leg and its exact tier are confirmed before quoting.
 - Courier partner detection in edge functions uses `_shared/partner-key.ts`, so aliases resolve identically across consumer, business, admin, and retry flows.
 - Partner booking responses persist the courier-generated order ID separately from the AWB, because labels and cancellations require the upstream order ID.
+- Delhivery pickup locations use a normalized full-address fingerprint and explicit warehouse-response classification, so a reused phone cannot send pickups to a historical address and rejected warehouses cannot be manifested.
 - Advertising providers load through one region and browser-privacy gate, so all measurement destinations follow the same no-banner compliance route.
 - Admin financial views and exports use the shared saved-order financial adapter, so historical courier costs remain authoritative and GST is never counted as platform revenue; missing rate evidence is flagged rather than repriced.
 - Business integrations use hashed, business-scoped API keys and server-calculated wallet charges; wallet movements go through one row-locked, idempotent database function to prevent overspending.

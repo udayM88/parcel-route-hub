@@ -2,33 +2,23 @@
 // POST {base}/api/backend/clientwarehouse/create/
 // For C2C forward: registers the SENDER's address as a pickup location so
 // Delhivery's agent picks up from the sender (not our company warehouse).
-// Idempotent: warehouse name = `VS_<sender_phone>`, so the same customer
-// reuses the same registered pickup location across bookings.
-// If Delhivery returns "already exists", we treat that as success.
+// Idempotent per complete sender address, not phone: historical pickup
+// locations must never be reused for a different address or mutated.
 
 import { getDelhiveryConfig, getEnvironmentFromRequest } from "../_shared/environment.ts";
+import { pickupWarehouseName, warehouseOutcome } from "../_shared/delhivery-warehouse.ts";
+import { corsHeaders } from "npm:@supabase/supabase-js@2.120.1/cors";
+import { z } from "npm:zod@3";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-environment",
-};
-
-interface Body {
-  sender_name: string;
-  sender_phone: string;
-  sender_address: string;
-  sender_city: string;
-  sender_state: string;
-  sender_pincode: string;
-  email?: string;
-}
-
-function sanitizeName(phone: string): string {
-  // Keep only digits; warehouse names must be unique per client
-  const digits = (phone || "").replace(/\D/g, "");
-  return `VS_${digits || "default"}`;
-}
+const BodySchema = z.object({
+  sender_name: z.string().trim().min(1).max(255),
+  sender_phone: z.string().regex(/^\d{10}$/, "Phone must contain 10 digits"),
+  sender_address: z.string().trim().min(1).max(2000),
+  sender_city: z.string().trim().min(1).max(255),
+  sender_state: z.string().trim().min(1).max(255),
+  sender_pincode: z.string().regex(/^\d{6}$/, "Pincode must contain 6 digits"),
+  email: z.string().email().optional(),
+});
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -42,8 +32,14 @@ Deno.serve(async (req) => {
       });
     }
 
-    const body = (await req.json()) as Body;
-    const warehouseName = sanitizeName(body.sender_phone);
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      return new Response(JSON.stringify({ success: false, error: parsed.error.flatten().fieldErrors }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const body = parsed.data;
+    const warehouseName = await pickupWarehouseName(body);
 
     const payload = {
       name: warehouseName,
@@ -62,7 +58,7 @@ Deno.serve(async (req) => {
     };
 
     const url = `${apiBaseUrl}/api/backend/clientwarehouse/create/`;
-    console.log("[delhivery-warehouse-create] payload:", JSON.stringify(payload));
+    console.log("[delhivery-warehouse-create] registering address-specific pickup location");
 
     const res = await fetch(url, {
       method: "POST",
@@ -75,29 +71,21 @@ Deno.serve(async (req) => {
     });
 
     const text = await res.text();
-    let result: any;
+    let result: Record<string, unknown>;
     try { result = JSON.parse(text); } catch { result = { raw: text }; }
     console.log("[delhivery-warehouse-create] response:", res.status, text.slice(0, 800));
 
-    // Success case
-    if (res.ok && (result?.success === true || result?.data || /success/i.test(text))) {
-      return new Response(JSON.stringify({ success: true, warehouse_name: warehouseName, delhivery_response: result }), {
+    const outcome = warehouseOutcome(res.ok, result);
+    if (outcome !== "failed") {
+      return new Response(JSON.stringify({ success: true, warehouse_name: warehouseName, reused: outcome === "existing", delhivery_response: result }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Already exists -> idempotent reuse
-    const errStr = (result?.error || result?.message || text || "").toString().toLowerCase();
-    if (errStr.includes("already exist") || errStr.includes("exists") || res.status === 400) {
-      console.log("[delhivery-warehouse-create] reusing existing warehouse:", warehouseName);
-      return new Response(JSON.stringify({ success: true, warehouse_name: warehouseName, reused: true, delhivery_response: result }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
+    const data = result.data && typeof result.data === "object" ? result.data as Record<string, unknown> : {};
     return new Response(JSON.stringify({
       success: false,
-      error: result?.error || result?.message || `Warehouse create failed (${res.status})`,
+      error: data.error || result.error || data.message || result.message || `Warehouse create failed (${res.status})`,
       delhivery_response: result,
     }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (err) {
