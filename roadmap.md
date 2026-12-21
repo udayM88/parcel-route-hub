@@ -1,3 +1,7 @@
+# Shree Maruti retry (2026-12-21)
+- [ ] Correct and verify string pincodes in every booking address; deploy the existing function.
+- [ ] Retry paid order 6216D72D once with no extra charge and verify the saved shipment outcome.
+
 # Goa pickup correction (2026-12-18)
 - [x] Correct address-specific Delhivery pickup locations, required-field validation and fail-closed warehouse error handling; verify regression tests.
 - [ ] Activate the corrected existing pickup function — deployment reports source uploaded but live responses still use the legacy phone-only warehouse.

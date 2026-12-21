@@ -7,12 +7,7 @@ import {
   shreeMarutiGatewayFetch,
 } from "../_shared/shree-maruti-gateway.ts";
 import { isPartnerEnabled } from "../_shared/partner-toggle.ts";
-
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type, x-environment, x-internal-key, x-prayog-auth",
-};
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -41,7 +36,7 @@ function address(type: string, body: any, sender: boolean) {
   const addressText = String(body[`${prefix}_address`] || "");
   return {
     type,
-    zip: Number(body[`${prefix}_pincode`]),
+    zip: String(body[`${prefix}_pincode`]),
     name: String(body[`${prefix}_name`]),
     phone: cleanPhone(body[`${prefix}_phone`]),
     email: "",
