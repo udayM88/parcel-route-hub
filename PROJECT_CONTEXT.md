@@ -1,8 +1,15 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-18 (Asia/Kolkata)
+Last updated: 2026-12-21 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Shree Maruti pincode correction and order recovery (2026-12-21)
+
+- Owner selected correction of the Shree Maruti address format and retry of paid order `6216D72D`. Source now sends `zip` as a string for PICKUP, DELIVERY, BILLING and RETURN addresses; a mocked-handler regression verifies all four addresses, kg weight and preservation of the upstream order ID. Preview validation and the test pass.
+- Production coverage reconfirmed 400012 → 226001. Deployment reported uploaded source but previous settings still running; the live retry with reference `6216D72D-SM-01` explicitly rejected numeric zip again. Permanent activation remains unresolved. No function was deleted or access widened.
+- Claimed the paid no-AWB/no-refund booking before retrying. Used the corrected source locally through the existing shared authenticated production gateway client for reference `6216D72D-SM-02`; the live gateway accepted it and returned AWB `VIAS0000000068`, upstream order ID `261221101737K0Y0UX`. Saved both on the original booking, now CREATED, and cleared its prior failure. Customer ₹131 total, ₹111 base fare and ₹20 GST remain unchanged; no refund or extra payment.
+- Live tracking confirms ORDER_CONFIRMED and READY_FOR_DISPATCH, with Mumbai 400012 pickup and Lucknow 226001 delivery. The parcel is not picked up yet; 4–5 days is counted from pickup. ORDER_CONFIRMED customer SMS was sent (log `491d3f9d-096a-4fd5-9846-7e6d5dd9a57a`). Do not retry manifestation now that the saved AWB exists.
 
 ## Delhivery pickup-address correction (2026-12-18; replacement manifested, pickup pending)
 
