@@ -19,6 +19,9 @@ Deno.test("booking sends all four address pincodes as strings and keeps kg weigh
       return new Response(JSON.stringify({ data: { orderId: "partner-123", shipments: [{ awbNumber: "SM123" }] } }), { status: 201 });
     }) as typeof fetch;
     await import("./index.ts");
+    const preflight = await handler!(new Request("https://test/booking", { method: "OPTIONS" }));
+    assertEquals(preflight.status, 200);
+    assertEquals(preflight.headers.get("x-viasetu-booking-version"), "string-pincodes-2026-12-21");
     const common = { name: "Test", phone: "9876543210", address: "Test street", city: "Test city", state: "Test state" };
     const body: Record<string, unknown> = { order_id: "TEST", package_weight: 0.25, service_code: "shree_maruti_surface", sender_pincode: "400012", receiver_pincode: 226001 };
     for (const prefix of ["sender", "receiver"]) {
@@ -26,6 +29,7 @@ Deno.test("booking sends all four address pincodes as strings and keeps kg weigh
     }
     const response = await handler!(new Request("https://test/booking", { method: "POST", headers: { "Content-Type": "application/json", "x-internal-key": "test-service", "x-environment": "production" }, body: JSON.stringify(body) }));
     assertEquals(response.status, 201);
+    assertEquals(response.headers.get("x-viasetu-booking-version"), "string-pincodes-2026-12-21");
     assertEquals(captured.addresses.map((a: any) => [a.type, a.zip]), [["PICKUP", "400012"], ["DELIVERY", "226001"], ["BILLING", "226001"], ["RETURN", "400012"]]);
     assertEquals(captured.shipments[0].physicalWeight, 0.25);
     assertEquals((await response.json()).orderId, "partner-123");

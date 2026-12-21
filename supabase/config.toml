@@ -1,5 +1,8 @@
 project_id = "tksfdvnogzsweteetjjw"
 
+[functions.shree-maruti-booking]
+entrypoint = "./functions/shree-maruti-booking/index.ts"
+
 [functions.razorpay-create-order]
 verify_jwt = false
 

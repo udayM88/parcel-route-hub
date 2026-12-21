@@ -1,6 +1,6 @@
 # Shree Maruti retry (2026-12-21)
 - [x] Correct and test string pincodes in all four booking addresses; preview validation passes.
-- [ ] Activate corrected existing Shree Maruti function — source uploaded but live retry still returned the old numeric-zip error.
+- [ ] Activate corrected existing Shree Maruti function — latest deployment attempts still report previous settings running; live OPTIONS lacks `x-viasetu-booking-version: string-pincodes-2026-12-21`. Explicit entrypoint and safe version marker are saved and tested; awaits a successful existing-function deployment through the owner's Supabase deployment access.
 - [x] Recover order 6216D72D through the corrected shared production client, retaining ₹131 payment: AWB VIAS0000000068, CREATED/READY_FOR_DISPATCH, upstream order ID saved and customer confirmation SMS sent.
 
 # Goa pickup correction (2026-12-18)

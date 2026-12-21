@@ -9,9 +9,12 @@ import {
 import { isPartnerEnabled } from "../_shared/partner-toggle.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 
+// Non-sensitive release marker lets deployment checks avoid creating a shipment.
+const responseHeaders = { ...corsHeaders, "x-viasetu-booking-version": "string-pincodes-2026-12-21" };
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { ...corsHeaders, "Content-Type": "application/json" },
+  headers: { ...responseHeaders, "Content-Type": "application/json" },
 });
 
 function cleanPhone(value: unknown): string {
@@ -51,7 +54,7 @@ function address(type: string, body: any, sender: boolean) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: responseHeaders });
   try {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
