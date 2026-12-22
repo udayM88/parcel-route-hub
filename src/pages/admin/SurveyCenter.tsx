@@ -33,6 +33,10 @@ import { formatMaskedContact } from "@/lib/contact-mask";
 import { parseFeedbackAudienceRows } from "@/lib/feedback-audience-import";
 import { supabase } from "@/integrations/supabase/client";
 import {
+  FeedbackCampaignDashboard,
+  type FeedbackCampaignSummary,
+} from "@/components/admin/feedback/FeedbackCampaignDashboard";
+import {
   approvedFeedbackSmsTemplate,
   feedbackSmsRegistration,
   surveyTemplates,
@@ -100,18 +104,7 @@ type GeneratedLink = {
   sent?: boolean;
   channel?: "sms" | "email";
 };
-type CampaignRow = {
-  id: string;
-  name: string;
-  channels: string[];
-  requested_count: number;
-  sent_count: number;
-  failed_count: number;
-  skipped_count: number;
-  status: string;
-  created_at: string;
-  audience_summary: Json;
-};
+type CampaignRow = FeedbackCampaignSummary;
 type ChannelStatus = {
   sms: boolean;
   email: boolean;
@@ -370,7 +363,7 @@ const SurveyCenter = () => {
           .order("submitted_at", { ascending: false })
           .limit(500),
         supabase.functions.invoke("feedback-survey", {
-          body: { action: "audience_preview", limit: 200 },
+          body: { action: "audience_preview", limit: 1000 },
         }),
         supabase
           .from("feedback_campaigns")
@@ -378,7 +371,7 @@ const SurveyCenter = () => {
             "id,name,channels,requested_count,sent_count,failed_count,skipped_count,status,created_at,audience_summary",
           )
           .order("created_at", { ascending: false })
-          .limit(12),
+          .limit(50),
       ]);
     if (audienceResult.data?.audience)
       setBookings(audienceResult.data.audience as BookingRow[]);
@@ -574,7 +567,7 @@ const SurveyCenter = () => {
     [bulkChannels, bulkFilteredBookings],
   );
   const bulkSelectableIds = useMemo(
-    () => bulkEligibleBookings.slice(0, 25).map((booking) => booking.id),
+    () => bulkEligibleBookings.slice(0, 1000).map((booking) => booking.id),
     [bulkEligibleBookings],
   );
   const allBulkSelectableSelected =
@@ -744,7 +737,7 @@ const SurveyCenter = () => {
     setBulkSelection((current) =>
       current.includes(bookingId)
         ? current.filter((id) => id !== bookingId)
-        : current.length < 25
+        : current.length < 1000
           ? [...current, bookingId]
           : current,
     );
@@ -768,13 +761,13 @@ const SurveyCenter = () => {
     setBulkConfirmed(false);
   };
   const downloadAudienceTemplate = async () => {
-    const XLSX = await import("xlsx");
+    const { default: XLSX } = await import("xlsx-js-style");
     const workbook = XLSX.utils.book_new();
     const instructions = XLSX.utils.aoa_to_sheet([
       ["ViaSetu feedback SMS audience template"],
       ["Use one order per row. Do not add phone numbers; ViaSetu resolves the saved delivery phone securely."],
       ["Required column", "Order ID or Order Reference"],
-      ["Maximum campaign size", "25 orders"],
+      ["Maximum campaign size", "1,000 orders (processed safely in batches of 25)"],
       ["Accepted files", "CSV, XLS, XLSX"],
     ]);
     const audience = XLSX.utils.aoa_to_sheet([
@@ -787,6 +780,23 @@ const SurveyCenter = () => {
       { wch: 20 },
       { wch: 20 },
     ];
+    instructions["A1"].s = {
+      font: { bold: true, color: { rgb: "FFFFFF" }, sz: 16 },
+      fill: { fgColor: { rgb: "102B3F" } },
+    };
+    instructions["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
+    for (const cell of ["A1", "A2", "A3", "A4", "A5", "B3", "B4", "B5"]) {
+      if (instructions[cell]) instructions[cell].s = {
+        ...instructions[cell].s,
+        alignment: { vertical: "top", wrapText: true },
+      };
+    }
+    for (const cell of ["A1", "B1", "C1", "D1"]) {
+      if (audience[cell]) audience[cell].s = {
+        font: { bold: true, color: { rgb: "FFFFFF" } },
+        fill: { fgColor: { rgb: "168E8B" } },
+      };
+    }
     XLSX.utils.book_append_sheet(workbook, instructions, "Instructions");
     XLSX.utils.book_append_sheet(workbook, audience, "Audience");
     XLSX.writeFile(workbook, "viasetu-feedback-sms-audience.xlsx");
@@ -817,7 +827,7 @@ const SurveyCenter = () => {
         rows,
         bookings.map((booking) => booking.id),
       );
-      const selected = result.bookingIds.slice(0, 25);
+      const selected = result.bookingIds.slice(0, 1000);
       setBulkSelection(selected);
       setAudienceImport({
         fileName: file.name,
@@ -904,15 +914,13 @@ const SurveyCenter = () => {
     setBulkWorking(false);
     if (error || !data?.campaign_id) {
       toast.error(
-        "Campaign could not be sent. No automatic retry was started.",
+        "Campaign could not be queued. No message was sent.",
       );
       return;
     }
-    if (Number(data.failed || 0) > 0)
-      toast.warning(
-        `Campaign completed with ${data.sent || 0} sent and ${data.failed} failed deliveries`,
-      );
-    else toast.success(`Campaign sent: ${data.sent || 0} deliveries`);
+    toast.success(
+      `Campaign queued: ${data.queued || bulkPreview.eligible} customers in ${data.batch_count || Math.ceil(bulkPreview.eligible / 25)} automatic batch${Number(data.batch_count || Math.ceil(bulkPreview.eligible / 25)) === 1 ? "" : "es"}`,
+    );
     setBulkOpen(false);
     await load();
   };
@@ -1736,8 +1744,8 @@ const SurveyCenter = () => {
             </p>
             <p className="mt-2">
               SMS uses the saved delivery phone. Email uses the saved order
-              account email. Bulk campaigns are limited to 25 orders and keep
-              masked, auditable delivery records.
+              account email. One click can queue up to 1,000 orders; the server
+              processes them safely in masked, audited batches of 25.
             </p>
             <p className="mt-2">
               Gemini receives only form details and aggregate audience counts—no
@@ -1748,66 +1756,11 @@ const SurveyCenter = () => {
         </div>
       </section>
 
-      <section className="border border-[#d8e4e4] bg-white">
-        <div className="border-b border-[#e1eaea] p-5 sm:px-6">
-          <h3 className="font-bold">Recent campaigns</h3>
-          <p className="mt-1 text-xs text-[#718287]">
-            Audited SMS and email batches. Recipient details remain masked.
-          </p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-[#f5f8f8] text-xs text-[#61767b]">
-              <tr>
-                <th className="px-6 py-3">Campaign</th>
-                <th className="px-4 py-3">Channels</th>
-                <th className="px-4 py-3">Requested</th>
-                <th className="px-4 py-3">Sent</th>
-                <th className="px-4 py-3">Failed</th>
-                <th className="px-4 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e7eeee]">
-              {campaigns.map((campaign) => (
-                <tr key={campaign.id}>
-                  <td className="px-6 py-3">
-                    <p className="font-semibold">{campaign.name}</p>
-                    <p className="mt-1 text-xs text-[#718287]">
-                      {new Date(campaign.created_at).toLocaleString("en-IN")}
-                    </p>
-                    {campaignAudienceLabel(campaign.audience_summary) && (
-                      <p className="mt-1 text-xs font-semibold capitalize text-[#117b78]">
-                        Category: {campaignAudienceLabel(campaign.audience_summary)}
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 capitalize">
-                    {campaign.channels.join(" + ")}
-                  </td>
-                  <td className="px-4 py-3">{campaign.requested_count}</td>
-                  <td className="px-4 py-3 font-bold text-[#14704f]">
-                    {campaign.sent_count}
-                  </td>
-                  <td className="px-4 py-3 font-bold text-[#a8423a]">
-                    {campaign.failed_count}
-                  </td>
-                  <td className="px-4 py-3 capitalize">{campaign.status}</td>
-                </tr>
-              ))}
-              {!campaigns.length && (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-6 py-8 text-center text-[#718287]"
-                  >
-                    No bulk campaign has been sent yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <FeedbackCampaignDashboard
+        campaigns={campaigns}
+        questions={survey.questions}
+        onRefresh={() => load(false)}
+      />
 
       <section className="border border-[#d8e4e4] bg-white">
         <div className="flex flex-col justify-between gap-3 border-b border-[#e1eaea] p-5 sm:flex-row sm:items-center sm:px-6">
@@ -2146,7 +2099,8 @@ const SurveyCenter = () => {
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#65797e]">
                     <span>
                       Excel header: <strong>Order ID</strong> or{" "}
-                      <strong>Order Reference</strong>. Maximum 25 selected.
+                      <strong>Order Reference</strong>. Up to 1,000 selected;
+                      processing runs automatically in batches of 25.
                     </span>
                     <button
                       type="button"
@@ -2180,7 +2134,7 @@ const SurveyCenter = () => {
                   <div>
                     <h3 className="font-bold">3. Select customers</h3>
                     <p className="mt-1 text-xs text-[#718287]">
-                      {bulkSelection.length}/25 selected · {bulkFilteredBookings.length} in current category
+                      {bulkSelection.length} selected · {bulkFilteredBookings.length} in current category · {Math.ceil(bulkSelection.length / 25)} server batch{Math.ceil(bulkSelection.length / 25) === 1 ? "" : "es"}
                     </p>
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border border-[#bfd0d1] bg-[#f7fbfb] px-4 py-3">
@@ -2196,13 +2150,11 @@ const SurveyCenter = () => {
                         <span className="block text-sm font-bold text-[#102b3f]">
                           {allBulkSelectableSelected
                             ? "All eligible customers selected"
-                            : bulkEligibleBookings.length > 25
-                              ? "Select first 25 eligible customers"
-                              : `Select all ${bulkSelectableIds.length} eligible customer${bulkSelectableIds.length === 1 ? "" : "s"}`}
+                            : `Select all ${bulkSelectableIds.length} eligible customer${bulkSelectableIds.length === 1 ? "" : "s"}`}
                         </span>
                         <span className="mt-0.5 block text-xs text-[#65797e]">
-                          {bulkEligibleBookings.length > 25
-                            ? `${bulkEligibleBookings.length} match this category; campaign limit is 25.`
+                          {bulkEligibleBookings.length > 1000
+                            ? `${bulkEligibleBookings.length} match this category; the first 1,000 can be queued in one campaign.`
                             : "Selection follows the current search, category and delivery channel."}
                         </span>
                       </span>
@@ -2356,7 +2308,9 @@ const SurveyCenter = () => {
                         }
                         className="mt-1"
                       />
-                      Send real messages to these saved customer contacts.
+                      Queue one campaign for these saved customer contacts. The
+                      server will process every selected customer automatically
+                      in batches of 25.
                     </label>
                     {!bulkChannelsReady && (
                       <p className="mt-3 bg-[#fff7e3] p-3 text-xs leading-5 text-[#6b5319]">
@@ -2397,7 +2351,7 @@ const SurveyCenter = () => {
                     {bulkWorking
                       ? "Sending…"
                       : bulkChannelsReady
-                        ? "Send campaign"
+                        ? `Queue ${bulkPreview.eligible} customers in one click`
                         : "Waiting for SMS setup"}
                   </button>
                 )}

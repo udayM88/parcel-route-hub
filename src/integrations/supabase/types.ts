@@ -1601,6 +1601,7 @@ export type Database = {
       feedback_campaigns: {
         Row: {
           audience_summary: NonNullable<Json>
+          batch_size: number
           channels: string[]
           completed_at: string | null
           created_at: string
@@ -1608,15 +1609,18 @@ export type Database = {
           failed_count: number
           id: string
           name: string
+          processing_started_at: string | null
           requested_count: number
           sent_count: number
           skipped_count: number
           status: string
           survey_id: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
           audience_summary?: NonNullable<Json>
+          batch_size?: number
           channels: string[]
           completed_at?: string | null
           created_at?: string
@@ -1624,14 +1628,17 @@ export type Database = {
           failed_count?: number
           id?: string
           name: string
+          processing_started_at?: string | null
           requested_count: number
           sent_count?: number
           skipped_count?: number
           status?: string
           survey_id: string
+          updated_at?: string
         }
         Update: {
           audience_summary?: NonNullable<Json>
+          batch_size?: number
           channels?: string[]
           completed_at?: string | null
           created_at?: string
@@ -1639,15 +1646,110 @@ export type Database = {
           failed_count?: number
           id?: string
           name?: string
+          processing_started_at?: string | null
           requested_count?: number
           sent_count?: number
           skipped_count?: number
           status?: string
           survey_id?: string
+          updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "feedback_campaigns_survey_id_fkey"
+            columns: ["survey_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_surveys"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_campaign_recipients: {
+        Row: {
+          attempt_count: number
+          available_at: string
+          booking_id: string
+          campaign_id: string
+          channels: string[]
+          created_at: string
+          id: string
+          invitation_id: string | null
+          last_error: string | null
+          locked_at: string | null
+          order_reference: string
+          processed_at: string | null
+          recipient_masked: string
+          recipient_name: string
+          started_at: string | null
+          status: string
+          survey_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempt_count?: number
+          available_at?: string
+          booking_id: string
+          campaign_id: string
+          channels: string[]
+          created_at?: string
+          id?: string
+          invitation_id?: string | null
+          last_error?: string | null
+          locked_at?: string | null
+          order_reference: string
+          processed_at?: string | null
+          recipient_masked: string
+          recipient_name: string
+          started_at?: string | null
+          status?: string
+          survey_id: string
+          updated_at?: string
+        }
+        Update: {
+          attempt_count?: number
+          available_at?: string
+          booking_id?: string
+          campaign_id?: string
+          channels?: string[]
+          created_at?: string
+          id?: string
+          invitation_id?: string | null
+          last_error?: string | null
+          locked_at?: string | null
+          order_reference?: string
+          processed_at?: string | null
+          recipient_masked?: string
+          recipient_name?: string
+          started_at?: string | null
+          status?: string
+          survey_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_campaign_recipients_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_campaign_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_campaign_recipients_invitation_id_fkey"
+            columns: ["invitation_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_invitations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_campaign_recipients_survey_id_fkey"
             columns: ["survey_id"]
             isOneToOne: false
             referencedRelation: "feedback_surveys"
@@ -1665,10 +1767,15 @@ export type Database = {
           error: string | null
           id: string
           invitation_id: string
+          delivered_at: string | null
           provider_log_id: string | null
+          provider_request_id: string | null
+          provider_status: string
+          provider_status_description: string | null
           recipient_masked: string
           sent_at: string | null
           status: string
+          status_checked_at: string | null
           survey_id: string
           user_id: string | null
         }
@@ -1682,10 +1789,15 @@ export type Database = {
           error?: string | null
           id?: string
           invitation_id: string
+          delivered_at?: string | null
           provider_log_id?: string | null
+          provider_request_id?: string | null
+          provider_status?: string
+          provider_status_description?: string | null
           recipient_masked: string
           sent_at?: string | null
           status?: string
+          status_checked_at?: string | null
           survey_id: string
           user_id?: string | null
         }
@@ -1698,10 +1810,15 @@ export type Database = {
           error?: string | null
           id?: string
           invitation_id?: string
+          delivered_at?: string | null
           provider_log_id?: string | null
+          provider_request_id?: string | null
+          provider_status?: string
+          provider_status_description?: string | null
           recipient_masked?: string
           sent_at?: string | null
           status?: string
+          status_checked_at?: string | null
           survey_id?: string
           user_id?: string | null
         }
@@ -1743,6 +1860,9 @@ export type Database = {
           created_by: string
           expires_at: string
           id: string
+          last_opened_at: string | null
+          open_count: number
+          opened_at: string | null
           recipient_masked: string | null
           recipient_name: string | null
           revoked_at: string | null
@@ -1758,6 +1878,9 @@ export type Database = {
           created_by: string
           expires_at: string
           id?: string
+          last_opened_at?: string | null
+          open_count?: number
+          opened_at?: string | null
           recipient_masked?: string | null
           recipient_name?: string | null
           revoked_at?: string | null
@@ -1772,6 +1895,9 @@ export type Database = {
           created_by?: string
           expires_at?: string
           id?: string
+          last_opened_at?: string | null
+          open_count?: number
+          opened_at?: string | null
           recipient_masked?: string | null
           recipient_name?: string | null
           revoked_at?: string | null
@@ -2958,6 +3084,16 @@ export type Database = {
       }
     }
     Functions: {
+      claim_feedback_campaign_batch: {
+        Args: { p_batch_size?: number; p_campaign_id: string }
+        Returns: Database["public"]["Tables"]["feedback_campaign_recipients"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "feedback_campaign_recipients"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       b2b_resolve_month: {
         Args: { _business_id: string; _version_id: string }
         Returns: Json
@@ -2980,6 +3116,24 @@ export type Database = {
       merchant_api_consume_rate_limit: {
         Args: { _api_key_id: string; _limit: number }
         Returns: Json
+      }
+      record_feedback_invitation_open: {
+        Args: { p_invitation_id: string }
+        Returns: {
+          last_opened_at: string
+          open_count: number
+          opened_at: string
+        }[]
+      }
+      refresh_feedback_campaign_counts: {
+        Args: { p_campaign_id: string }
+        Returns: Database["public"]["Tables"]["feedback_campaigns"]["Row"]
+        SetofOptions: {
+          from: "*"
+          to: "feedback_campaigns"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       submit_feedback_response: {
         Args: {
