@@ -1,8 +1,17 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-21 (Asia/Kolkata)
+Last updated: 2026-12-22 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Feedback SMS campaign queue and reporting upgrade (2026-12-22)
+
+- Source commit `040e30c` upgrades Admin Analytics > Customer Feedback from a 25-recipient manual limit to one-click campaigns of up to 1,000 selected orders. The server persists the full recipient queue and processes it automatically in locked batches of 25, so the browser does not need to send each batch separately.
+- Added the additive migration `20261222135327_upgrade_feedback_campaign_queue.sql`. It creates the RLS-protected `feedback_campaign_recipients` queue, campaign batch/count fields, provider-delivery and invitation-open tracking fields, an atomic `FOR UPDATE SKIP LOCKED` batch-claim function, and count/open helpers. It does not drop, truncate, rename, or delete existing data.
+- The production migration was applied only to Supabase project `tksfdvnogzsweteetjjw` and its queue table, provider fields, invitation fields, and claim RPC were verified read-only. `feedback-survey` v12 was deployed ACTIVE and its public quick-order-feedback status returned HTTP 200. No real SMS or email was sent during deployment or verification.
+- The dashboard now shows selected, queued, provider-accepted, delivered, opened, submitted, failed, and skipped counts; an opened/submitted trend graph; recipient search/status filters; masked delivery details; question-level answers; and styled Excel/PDF reports. The audience workbook template is also human-readable and styled.
+- Historical campaigns without queue rows are reconstructed read-only from their existing delivery, invitation, booking-name, and response records in source commit `040e30c`. This compatibility fallback was added after the v12 production deployment and therefore requires the next reviewed `feedback-survey` deployment before it is live.
+- Local verification passed: Edge Function type-check, application TypeScript, targeted feedback-dashboard ESLint, 14 focused feedback tests, `git diff --check`, and the production Vite build. The frontend still requires the normal host/Lovable publish; pushing GitHub source alone does not publish the dashboard or redeploy the post-v12 compatibility fallback.
 
 ## Shree Maruti pincode correction and order recovery (2026-12-21)
 
