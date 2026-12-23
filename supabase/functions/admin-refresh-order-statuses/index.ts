@@ -8,6 +8,7 @@ import { recordCourierStatus } from "../_shared/status-sync.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
+  "x-viasetu-status-sync-version": "history-read-guard-2026-12-23",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-environment",
 };
@@ -156,6 +157,10 @@ Deno.serve(async (req) => {
 
         // Centralised normalisation + audit trail + de-duplicated SMS trigger.
         const evt = await recordCourierStatus(admin, b, latest, { source: "cron", partnerKey: key });
+        if (evt.historyReadFailed) {
+          errors.push({ id: b.id, reason: evt.reason });
+          return; // Retry comparison next run, without status-change emails.
+        }
         if (newStatus === b.status) return;
 
         // Map the canonical status back onto the legacy buckets used for

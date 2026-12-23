@@ -1,8 +1,18 @@
 # ViaSetu Project Context and Handoff
 
-Last updated: 2026-12-22 (Asia/Kolkata)
+Last updated: 2026-12-23 (Asia/Kolkata)
 
 This file is the persistent project handoff. Read it before making changes and update it after any material feature, database, architecture, deployment, or operational change. Do not store passwords, service-role keys, OAuth tokens, customer PII, or other secrets here.
+
+## Tracking-history timeout repair (2026-12-23)
+
+- Owner requested the status-history index and timeout fix, including prevention of repeated notification attempts. Read-only query statistics confirmed the latest-history lookup averaged 1,453ms historically; its index covered booking/created time, not the actual booking/event-time ordering.
+- Applied additive migration `20261223091119_929a6c07-4cc7-42eb-9aa0-c947b3a5bb47.sql`: `idx_sse_booking_event_time` on `(booking_id, event_time DESC)` includes `normalized_status`. No rows, existing indexes, grants, RLS, payments or scheduling were changed. The 22 security-advisor findings predate this migration.
+- On the same high-history booking, live EXPLAIN ANALYZE improved from 10,847.9ms and 10,629 buffer accesses to 9.8ms and five buffer accesses, using the new index-only scan without sorting. A second high-history booking completed in 15.3ms using the same index. These are measured query timings, not a guarantee for all future requests.
+- Shared `recordCourierStatus` now distinguishes history read failure from successful empty history: returns `historyReadFailed` without inserting/claiming an event or dispatching SMS/merchant webhooks. The bulk refresh also skips booking updates and status-change emails on that failure, retaining safe next-run comparison. Existing bounded retries for previously failed SMS remain unchanged.
+- Eight mocked Deno regressions pass: timeout, other read errors, same normalized status, duplicate event, stale scan, genuine first/progressing events, and refresh-level suppression of writes/emails. No real SMS or order mutation was triggered during verification; an invalid-token live refresh returned 401.
+- Deployment attempts for `admin-refresh-order-statuses`, `admin-update-booking-status`, and the re-verifying `shadowfax-webhook` reported source uploaded but previous settings running. A marked refresh deployment was retried once; live OPTIONS still lacks `x-viasetu-status-sync-version: history-read-guard-2026-12-23`, so safeguard activation remains unconfirmed. No function was deleted or authentication changed. XpressBees/Urbanebolt public receivers were deliberately not redeployed because their separate authentication review remains pending; the database index benefits their existing history lookup immediately.
+- Remaining task: activate the corrected existing functions through successful Supabase deployment access and verify the refresh marker plus scheduled-run notification behavior. The live index repair is complete independently of that deployment blocker.
 
 ## Feedback SMS campaign queue and reporting upgrade (2026-12-22)
 

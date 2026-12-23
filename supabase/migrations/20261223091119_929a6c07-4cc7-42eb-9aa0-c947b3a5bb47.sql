@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_sse_booking_event_time ON public.shipment_status_events (booking_id, event_time DESC) INCLUDE (normalized_status);

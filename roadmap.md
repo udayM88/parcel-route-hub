@@ -1,3 +1,8 @@
+# Tracking-history timeout repair (2026-12-23)
+- [x] Add the matching booking/event-time covering index without changing history or access; live lookup improved from 10,847.9ms to 9.8ms.
+- [x] Test shared fail-closed history reads and refresh notification guard — all 8 Deno regressions pass; live invalid-token refresh returns 401.
+- [ ] Activate the corrected existing refresh/shared notification guard — deployment reports previous settings running and live OPTIONS lacks `x-viasetu-status-sync-version: history-read-guard-2026-12-23`; awaits successful Supabase deployment access. Index is already live independently.
+
 # Shree Maruti retry (2026-12-21)
 - [x] Correct and test string pincodes in all four booking addresses; preview validation passes.
 - [ ] Activate corrected existing Shree Maruti function — latest deployment attempts still report previous settings running; live OPTIONS lacks `x-viasetu-booking-version: string-pincodes-2026-12-21`. Explicit entrypoint and safe version marker are saved and tested; awaits a successful existing-function deployment through the owner's Supabase deployment access.

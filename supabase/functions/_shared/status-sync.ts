@@ -32,6 +32,7 @@ export interface RecordResult {
   isNewEvent: boolean;
   notified: boolean;
   reason: string;
+  historyReadFailed?: boolean;
 }
 
 export async function recordCourierStatus(
@@ -46,12 +47,22 @@ export async function recordCourierStatus(
   const source = opts.source || "cron";
 
   // Previously processed courier event for this booking.
-  const { data: prevRows } = await admin
+  const { data: prevRows, error: prevErr } = await admin
     .from("shipment_status_events")
     .select("normalized_status")
     .eq("booking_id", booking.id)
     .order("event_time", { ascending: false })
     .limit(1);
+  // A failed read is NOT an empty history. Leave the event unclaimed so the
+  // next refresh can compare it safely; never dispatch SMS/webhooks blindly.
+  if (prevErr) {
+    console.warn(`[status-sync] booking=${booking.id}: history lookup failed; no event or notification — ${prevErr.message}`);
+    return {
+      ...n, eventId: null, isNewEvent: false, notified: false,
+      historyReadFailed: true,
+      reason: `history lookup failed: ${prevErr.message}`,
+    };
+  }
   const previous: string | null = prevRows?.[0]?.normalized_status ?? null;
 
   const dedupe = statusDedupeKey(booking.id, awb, n.normalized, n.rawStatus, eventTime);
