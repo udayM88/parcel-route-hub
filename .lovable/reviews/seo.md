@@ -1,9 +1,9 @@
-2 findings are failing.
+Both failing findings were corrected and marked fixed, awaiting scanner verification.
 
 | Finding | Level | State |
 | --- | --- | --- |
-| The business page heading is too vague | mid | failing |
-| Some shared links point to the homepage | low | failing |
+| The business page heading is too vague | mid | fixed |
+| Some shared links point to the homepage | low | fixed |
 | No clear additional search action is supported | low | passing |
 | Page titles and descriptions describe the service | low | passing |
 | Structured data matches the visible pages | low | passing |

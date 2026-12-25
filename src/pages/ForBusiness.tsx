@@ -128,7 +128,7 @@ export default function ForBusiness() {
             <Briefcase className="h-3.5 w-3.5" /> For Business
           </div>
           <h1 className="text-3xl md:text-5xl font-extrabold leading-tight" style={{ color: C.text }}>
-            For Business
+            Bulk Courier Shipping for Indian Businesses
           </h1>
           <p className="mt-5 text-[15px] md:text-[17px] max-w-3xl mx-auto" style={{ color: C.gray }}>
             Ship more and pay less. ViaSetu gives growing Indian businesses bulk courier rates, scheduled doorstep

@@ -107,6 +107,7 @@ export default function HowItWorks() {
           content="Learn how ViaSetu works in 4 simple steps: enter details, compare couriers, book & pay securely, and track live — all in one app."
         />
         <link rel="canonical" href="https://www.viasetu.com/how-it-works" />
+        <meta property="og:url" content="https://www.viasetu.com/how-it-works" />
         <meta property="og:title" content="How It Works — ViaSetu" />
         <meta
           property="og:description"

@@ -1,3 +1,8 @@
+# Approved SEO findings (2026-12-25)
+- [x] Replace the vague business-page heading with its specific bulk-shipping offer.
+- [x] Add matching self-referencing sharing URLs on About, How It Works and Courier Partners, preserving existing titles and descriptions.
+- [x] Verify the changed pages in the preview and record both completed findings; both are marked fixed awaiting scanner verification.
+
 # Tracking-history timeout repair (2026-12-23)
 - [x] Add the matching booking/event-time covering index without changing history or access; live lookup improved from 10,847.9ms to 9.8ms.
 - [x] Test shared fail-closed history reads and refresh notification guard — all 8 Deno regressions pass; live invalid-token refresh returns 401.
