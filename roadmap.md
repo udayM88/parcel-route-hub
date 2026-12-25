@@ -1,3 +1,8 @@
+# Current verification and search setup (2026-12-25)
+- [x] Recheck previously missing Edge Functions after the reported Supabase Pro upgrade: five still return NOT_FOUND; existing-function version markers remain absent. No deployment attempted during this verification.
+- [ ] Complete Google Search Console connection authorization, verify property access and submit a valid published-site sitemap; waits on accessible connection authorization.
+- [ ] Review the supplied search-traffic snapshot and recommend the next evidence-based actions.
+
 # Approved SEO findings (2026-12-25)
 - [x] Replace the vague business-page heading with its specific bulk-shipping offer.
 - [x] Add matching self-referencing sharing URLs on About, How It Works and Courier Partners, preserving existing titles and descriptions.
