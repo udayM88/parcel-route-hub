@@ -1,7 +1,7 @@
 # Current verification and search setup (2026-12-25)
 - [x] Recheck previously missing Edge Functions after the reported Supabase Pro upgrade: five still return NOT_FOUND; existing-function version markers remain absent. No deployment attempted during this verification.
-- [ ] Complete Google Search Console connection authorization, verify property access and submit a valid published-site sitemap; waits on accessible connection authorization.
-- [ ] Review the supplied search-traffic snapshot and recommend the next evidence-based actions.
+- [ ] Complete Google Search Console connection authorization, verify property access and submit a valid published-site sitemap; authorization was declined. Diagnosis reports no covering verified property; live primary-site sitemap is valid XML with 87 same-origin URLs. No verification, submission or publishing occurred.
+- [x] Review the supplied December 18–25 search-traffic snapshot: recommend restoring business rates first, then Search Console setup before choosing keyword/page improvements. Search/AI accounts for 159 of 668 sessions; counts are not unique people or conversions.
 
 # Approved SEO findings (2026-12-25)
 - [x] Replace the vague business-page heading with its specific bulk-shipping offer.
